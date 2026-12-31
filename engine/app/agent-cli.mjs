@@ -27,10 +27,19 @@ export function findCommand(name, { env = process.env, platform = process.platfo
   return null;
 }
 
-/** Ends a command with what it started: on Windows a .cmd runs in a shell that would leave it behind. */
+/** Windows' own tool by its full path, as PATH need not name its folder. */
+const TASKKILL = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+
+/**
+ * Ends a command with what it started: on Windows a .cmd runs in a shell that
+ * would leave it behind. Whatever becomes of it, nothing here waits for it.
+ */
 function end(child) {
-  if (process.platform === "win32") execFile("taskkill", ["/pid", String(child.pid), "/t", "/f"], { windowsHide: true }, () => {});
+  if (process.platform === "win32") execFile(TASKKILL, ["/pid", String(child.pid), "/t", "/f"], { windowsHide: true }, () => {});
   else child.kill();
+  child.stdout.destroy();
+  child.stdin?.destroy();
+  child.unref();
 }
 
 /**

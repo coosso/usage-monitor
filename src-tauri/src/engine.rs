@@ -17,8 +17,17 @@ const TIMEOUT: Duration = Duration::from_secs(120);
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(240);
 const POLL: Duration = Duration::from_millis(20);
 
+/// Tauri names the app's folder on Windows with `\\?\` in front, and Node
+/// starts no script from a path like that.
+fn plain(path: PathBuf) -> PathBuf {
+    match path.to_str().and_then(|text| text.strip_prefix(r"\\?\")) {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => rest.into(),
+        _ => path,
+    }
+}
+
 fn paths(app: &AppHandle) -> Result<(PathBuf, PathBuf), String> {
-    let resources = app.path().resource_dir().map_err(|e| e.to_string())?;
+    let resources = plain(app.path().resource_dir().map_err(|e| e.to_string())?);
     let node = resources.join("runtime").join(if cfg!(windows) { "node.exe" } else { "node" });
     Ok((node, resources.join("app").join("engine").join("worker.mjs")))
 }
@@ -76,4 +85,17 @@ pub fn run(app: &AppHandle, job: &str, options: &Value) -> Result<String, String
         return Err(said.trim().lines().last().unwrap_or("The engine gave no answer").to_owned());
     }
     Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_the_apps_folder_as_node_can_read_it() {
+        let plainly = |path: &str| plain(path.into()).to_str().unwrap().to_owned();
+        assert_eq!(plainly(r"\\?\C:\Users\me\Usage Monitor"), r"C:\Users\me\Usage Monitor");
+        assert_eq!(plainly(r"\\?\UNC\server\share"), r"\\?\UNC\server\share");
+        assert_eq!(plainly("/Applications/Usage Monitor.app"), "/Applications/Usage Monitor.app");
+    }
 }
