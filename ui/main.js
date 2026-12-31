@@ -132,11 +132,12 @@ function body() {
 const waiting = () => h("div", { class: "waiting" }, app.error ? empty(t("failed"), app.error, button(t("retry"), start)) : empty(t("loading"), ""));
 
 let missed = false;
+let pressed = false;
 let hideTip = () => {};
-/** Draws the window. `top` goes to its start; `soft` waits while something is being typed or picked. */
+/** Draws the window. `top` goes to its start; `soft` waits while something is being typed, picked or pressed. */
 app.render = ({ top = false, soft = false } = {}) => {
   const active = document.activeElement;
-  if (soft && root.contains(active) && active.matches("input, select, textarea")) {
+  if (soft && (pressed || (root.contains(active) && active.matches("input, select, textarea")))) {
     missed = true;
     return;
   }
@@ -163,7 +164,11 @@ app.render = ({ top = false, soft = false } = {}) => {
     if (caret != null && again?.type !== "email") try { again.setSelectionRange(caret, caret); } catch { /* not a text field */ }
   }
 };
-root.addEventListener("focusout", () => { if (missed) setTimeout(() => app.render({ soft: true }), 0); });
+const catchUp = () => setTimeout(() => { if (missed) app.render({ soft: true }); }, 0);
+root.addEventListener("focusout", catchUp);
+// A button drawn anew between press and release would miss its click.
+addEventListener("pointerdown", () => { pressed = true; }, true);
+for (const over of ["pointerup", "pointercancel"]) addEventListener(over, () => { pressed = false; catchUp(); }, true);
 root.addEventListener("change", (event) => { if (event.target.matches("select")) event.target.blur(); });
 addEventListener("keydown", (event) => {
   if (event.key === "Escape" && isPanel) shellCall("hide_panel");

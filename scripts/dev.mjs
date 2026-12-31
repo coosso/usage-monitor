@@ -3,6 +3,7 @@
 //   npm run dev            its own invented data, in a folder of its own
 //   npm run dev -- --real  the real ledger
 import { createServer } from "node:http";
+import { rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +19,11 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", "
 
 const home = process.argv.includes("--real") ? null : await demoHome();
 const env = home ? { ...process.env, HOME: home, USERPROFILE: home, USAGE_MONITOR_DATA: path.join(home, "data"), USAGE_MONITOR_KEYCHAIN: "off", PATH: "" } : process.env;
+
+if (home) {
+  process.on("exit", () => rmSync(home, { recursive: true, force: true }));
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit());
+}
 
 function runJob(name, body) {
   return new Promise((resolve) => {

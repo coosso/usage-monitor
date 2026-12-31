@@ -35,7 +35,7 @@ const field = (form, key, props = {}, oninput = null) => h("input", {
   type: "text", spellcheck: "false", autocomplete: "off", "aria-label": t(key), value: app.ui[form][key] ?? "", ...props,
   oninput: (event) => { app.ui[form][key] = event.target.value; oninput?.(); },
 });
-const labelled = (name, control, desc = null) => h("label", { class: "field" }, h("span", { class: "small dim" }, name), control, desc && h("span", { class: "small dim" }, desc));
+const labelled = (name, control, desc = null) => h("label", { class: "field" }, h("span", { class: "small dim" }, name), control, typeof desc === "string" ? h("span", { class: "small dim" }, desc) : desc);
 
 // ---- General ----
 
@@ -84,7 +84,7 @@ function apiKeys() {
     ui.sure = null;
     await app.reload({ tray: true });
   });
-  const editor = form && h("form", { class: "form", onsubmit: (event) => { event.preventDefault(); send(form); } },
+  const editor = form && h("form", { class: "form", novalidate: true, onsubmit: (event) => { event.preventDefault(); send(form); } },
     h("div", { class: "fields" },
       form.id == null && labelled(t("provider"), pick(t("provider"), form.vendor, vendors, (vendor) => { form.vendor = vendor; app.render(); })),
       labelled(t("name"), field("key", "name", { placeholder: t("nameHint") })),
@@ -109,7 +109,7 @@ function antigravity() {
     if (action !== "import") await app.reload({ force: true });
   });
   const busy = ui.busy.has("agy");
-  return card({ title: t("agyAccounts"), sub: t("agyDesc"), side: h("div", { class: "line" }, noteOf("agy", t("agyAdding")), button(t("addAccount"), () => act("add"), { disabled: busy })) },
+  return card({ title: t("agyAccounts"), sub: t("agyDesc"), side: h("div", { class: "line" }, noteOf("agy", t("agyAdding")), button(t("add"), () => act("add"), { disabled: busy })) },
     agy.uncollected && item(t("agySignedIn", { name: agy.uncollected }), null, button(t("agyImport"), () => act("import"), { disabled: busy })),
     agy.accounts.length === 0 && !agy.uncollected && h("p", { class: "dim" }, t("agyNone")),
     agy.accounts.map((a) => item(a.label, a.active ? t("activeAccount") : null,
@@ -160,21 +160,29 @@ function sync() {
     done("check-sync", t("testOk"));
   });
   const status = syncStatus();
-  const typed = form.url.trim().replace(/\/+$/, "");
-  const kept = saved.hasPassword && sameServer(typed, saved.url);
-  const moved = saved.url && typed !== saved.url;
-  const redraw = () => app.render({ soft: true });
+  // What depends on the address follows it as it is typed.
+  const password = field("sync", "password", { type: "password", autocomplete: "new-password" });
+  const about = h("span", { class: "small dim" });
+  const check = button(t("test"), (event) => { event.preventDefault(); test(); });
+  const auto = toggle(t("autoSync"), saved.enabled, (on) => send({ enabled: on }));
+  const follow = () => {
+    const typed = form.url.trim().replace(/\/+$/, "");
+    password.placeholder = !saved.hasPassword ? "" : sameServer(typed, saved.url) ? t("passwordSaved") : t("passwordAgain");
+    about.textContent = saved.url && typed !== saved.url ? t("urlMoved") : t("urlDesc");
+    check.disabled = auto.disabled = !typed;
+  };
+  follow();
   return card({ title: t("sync"), sub: t("autoSyncDesc") },
     item(t("autoSync"), h("span", { class: "line" }, status.dot && h("i", { class: `dot ${status.dot}` }), status.text),
-      saved.url && button(t("syncNow"), syncNow, { disabled: ui.busy.has("sync") }), toggle(t("autoSync"), saved.enabled, (on) => send({ enabled: on }), !typed)),
-    h("form", { class: "form", onsubmit: (event) => { event.preventDefault(); send(); } },
+      saved.url && button(t("syncNow"), syncNow, { disabled: ui.busy.has("sync") }), auto),
+    h("form", { class: "form", novalidate: true, onsubmit: (event) => { event.preventDefault(); send(); } },
       h("div", { class: "fields" },
-        h("div", { class: "whole" }, labelled(t("url"), field("sync", "url", { type: "url", placeholder: "https://example.com/dav/usage" }, redraw), moved ? t("urlMoved") : t("urlDesc"))),
+        h("div", { class: "whole" }, labelled(t("url"), field("sync", "url", { type: "url", placeholder: "https://example.com/dav/usage" }, follow), about)),
         labelled(t("username"), field("sync", "username")),
-        labelled(t("password"), field("sync", "password", { type: "password", autocomplete: "new-password", placeholder: kept ? t("passwordSaved") : saved.hasPassword ? t("passwordAgain") : "" })),
+        labelled(t("password"), password),
         labelled(t("deviceName"), field("sync", "machine", { "aria-label": t("deviceName") }))),
       h("div", { class: "line" }, noteOf("check-sync", t("testing")) || noteOf("save-sync", t("saving")), h("span", { class: "space" }),
-        button(t("test"), (event) => { event.preventDefault(); test(); }, { disabled: !typed }), button(t("save"), null, { kind: "primary" }))),
+        check, button(t("save"), null, { kind: "primary" }))),
     data.devices.length > 1 && data.devices.map((d) => item(d.name, [d.local && t("thisComputer"), d.lastUsedMs ? t("lastUsed", { time: ago(d.lastUsedMs) }) : t("neverUsed")].filter(Boolean).join(" · "))));
 }
 
