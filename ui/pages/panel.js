@@ -1,12 +1,12 @@
-// What opens from the menu bar or tray, laid out as Herdr's: a row of buttons
-// around two tabs, the quotas, and the statistics of one period.
+// What opens from the menu bar or tray: two tabs, the quotas and the
+// statistics of one period. The panel keeps its size from one to the other.
 import { formatCost, formatInt } from "../../engine/stats/analytics.js";
-import { ago, amount, app, colourOf, compact, figure, nameOf, percent, t, today } from "../app.js";
-import { dot, stackedBars } from "../charts.js";
-import { button, empty, h, icon, iconButton, logo, segmented } from "../dom.js";
+import { ago, amount, app, compact, count, figure, nameOf, percent, reason, t, today } from "../app.js";
+import { mark, stackedBars } from "../charts.js";
+import { button, empty, h, icon, iconButton, pick, segmented } from "../dom.js";
 import { THIS_COMPUTER, derivePage } from "../model.js";
-import { cardsOf, meter } from "./quota.js";
-import { savePrefs, switchAntigravity, syncStatus } from "./settings.js";
+import { accountBody, balanceRow, cardsOf, quotaHead } from "./quota.js";
+import { savePrefs, switchAntigravity } from "./settings.js";
 
 const MODELS = 4;
 
@@ -40,53 +40,36 @@ function lifeOf(plan) {
     [t("inAll"), tokens(plan.life, "tokens", "nonCacheTokens")],
     [t("current"), week ? tokens(week.actual, "tokens", "nonCacheTokens") : "—"],
     [t("peakWeek"), tokens(plan.life, "peakTokens", "peakNonCacheTokens")],
-  ].map(([name, value]) => h("span", null, h("span", { class: "dim" }, name), h("b", null, value))));
+  ].map(([name, value]) => h("div", null, h("span", { class: "tiny dim" }, name), h("b", null, value))));
 }
 
-function accountOf(card, account) {
-  const busy = app.ui.busy.has("agy");
-  return h("div", { class: "account" },
-    h("div", { class: "line" }, dot(account.active ? "var(--accent)" : "var(--rest)"), h("span", { class: "cut name" }, account.label),
-      account.active ? h("span", { class: "tag" }, t("activeAccount"))
-        : card.canSwitch && button(t("agySwitch"), () => switchAntigravity(account.id), { kind: "small", disabled: busy, name: `${t("agySwitch")}: ${account.label}` })),
-    account.problem ? h("p", { class: "small bad" }, account.problem) : account.meters.map(meter),
-    lifeOf(planOf(card, account)));
-}
-
-/** A row for an account: its quotas, and on a click what it came to so far, or each of its sign-ins. */
-function row(card) {
+/** An account and its quotas; a click tells what it came to so far, or shows each of its sign-ins. */
+function limit(card) {
   const { ui } = app;
   const several = card.accounts.length > 0;
   const plan = several ? null : planOf(card);
   const more = several || plan?.life;
-  const open = more && ui.panelOpen === card.id;
-  const label = several ? card.accounts.find((a) => a.active)?.label : plan?.label;
-  const head = [
-    logo(app.logoUrl(card.logo)), h("b", null, card.name), label && h("span", { class: "cut small dim" }, label.split("@")[0]), several && icon("switch"), card.plan && h("span", { class: "tag" }, card.plan),
-    h("span", { class: "space" }),
-    card.balance ? h("b", null, card.balance)
-      : h("span", { class: `small ${card.problem ? "bad cut" : "dim"}` }, card.problem ?? (card.loading ? t("readingNow") : t("updated", { time: ago(card.readAtMs) }))),
-  ];
-  const body = !(open && several) && card.meters.map(meter);
-  return h("div", { class: `limit${open ? " open" : ""}${card.stale ? " stale" : ""}` },
-    h(more ? "button" : "div", {
-      class: "limit-row", "aria-expanded": more ? String(Boolean(open)) : null, "aria-label": more ? t("open", { name: card.name }) : null,
-      onclick: more ? () => { ui.panelOpen = open ? null : card.id; app.render(); } : null,
-    }, h("span", { class: "line" }, head), body),
-    open && (several ? card.accounts.map((account) => accountOf(card, account)) : lifeOf(plan)));
+  const open = Boolean(more) && ui.panelOpen === card.id;
+  const flip = () => { ui.panelOpen = open ? null : card.id; app.render(); };
+  const change = (account) => !account.active && card.canSwitch
+    && button(t("agySwitch"), () => switchAntigravity(account.id), { kind: "small", disabled: ui.busy.has("agy"), name: `${t("agySwitch")}: ${account.label}` });
+  return h("section", { class: `card limit${open ? " open" : ""}${card.stale || card.problem ? " stale" : ""}` },
+    h(more ? "button" : "div", { class: "quota-head", "aria-expanded": more ? String(open) : null, "aria-label": more ? t("open", { name: card.name }) : null, onclick: more ? flip : null },
+      quotaHead(card), more && icon("chevron")),
+    accountBody(card, { all: open && several, extra: (account) => [change(account), lifeOf(planOf(card, account))] }),
+    open && !several && lifeOf(plan));
 }
 
 function quotas() {
   const cards = cardsOf();
-  const groups = [[t("accounts"), cards.filter((c) => !c.api)], [t("balances"), cards.filter((c) => c.api)]].filter(([, list]) => list.length);
-  if (!groups.length) return empty(t("noQuota"), t("noQuotaDesc"), button(t("settings"), () => app.shellCall("open_dashboard", { page: "settings" })));
-  return groups.map(([title, list]) => [h("h3", null, title), list.map(row)]);
+  const balances = cards.filter((c) => c.balance);
+  if (!cards.length) return empty(t("noQuota"), t("noQuotaDesc"), button(t("settings"), () => app.shellCall("open_dashboard", { page: "settings" })));
+  return [cards.filter((c) => !c.balance).map(limit), balances.length > 0 && h("section", { class: "card balances" }, balances.map(balanceRow))];
 }
 
 // ---- Statistics ----
 
 const PERIODS = ["all", "month", "week", "day"];
-const METRICS = ["tokens", "requests", "cost"];
 
 function statistics() {
   const { ui, data } = app;
@@ -95,50 +78,58 @@ function statistics() {
   const { series, models } = derivePage(data, { page: "models", period, metric, filters: device ? { device } : {}, limit: MODELS }, today());
   const sum = (key) => models.reduce((total, m) => total + (m[key] ?? 0), 0);
   const prompt = sum("input") + sum("cacheRead");
-  const tile = (label, value, tip) => h("div", { tip }, h("span", { class: "tiny dim cut" }, label), h("b", null, value));
+  // The figures choose what the chart is of.
+  const measure = (id, value) => h("button", { role: "radio", "aria-checked": String(id === metric), "aria-label": t(id), tip: amount(sum(id), id), onclick: () => savePrefs({ panelMetric: id }) },
+    h("span", { class: "tiny dim cut" }, t(id)), h("b", null, value));
   const names = data.devices.map((d) => (d.local ? THIS_COMPUTER : d.name));
   return [
-    segmented(t("period"), period, PERIODS.map((p) => [p, t(p)]), (panelPeriod) => savePrefs({ panelPeriod })),
-    h("div", { class: "tiles" },
-      tile(t("tokens"), compact(sum("tokens")), formatInt(sum("tokens"))), tile(t("requests"), compact(sum("requests")), formatInt(sum("requests"))),
-      tile(t("cost"), formatCost(sum("cost"))), tile(t("cacheHit"), prompt > 0 ? percent(sum("cacheRead") / prompt) : "—")),
+    h("div", { class: "scope" },
+      segmented(t("period"), period, PERIODS.map((p) => [p, t(p)]), (panelPeriod) => savePrefs({ panelPeriod })),
+      names.length > 1 && pick(t("device"), device ?? "", [["", t("alldevice")], ...names.map((name) => [name, nameOf("device", name)])], (name) => { ui.panelDevice = name || null; app.render(); }, { set: device != null })),
     h("section", { class: "card" },
-      h("header", null, h("div", { class: "heads" }, h("h2", null, t("modelTrend")), h("p", { class: "tiny dim" }, amount(series.total, metric))),
-        segmented(t("metric"), metric, METRICS.map((m) => [m, t(m)]), (panelMetric) => savePrefs({ panelMetric }))),
-      series.total > 0
-        ? h("div", { class: "chart" }, stackedBars(series, { metric, field: "model", height: "minmax(132px, 1fr)", dates: 4 }),
-          h("div", { class: "inset tiny" }, series.items.map((item) => h("span", null,
-            dot(colourOf("model", item.key)), h("span", { class: "cut" }, nameOf("model", item.key)), h("b", null, figure(item.total, metric))))))
-        : empty(t("noMatch"), "")),
-    names.length > 1 && segmented(t("device"), device ?? "", [["", t("every")], ...names.map((name) => [name, nameOf("device", name)])], (name) => { ui.panelDevice = name || null; app.render(); }),
+      h("div", { class: "measures" },
+        h("div", { role: "radiogroup", "aria-label": t("metric") }, measure("tokens", compact(sum("tokens"))), measure("cost", sum("cost") < 1000 ? formatCost(sum("cost")) : `$${formatInt(sum("cost"))}`), measure("requests", sum("requests") < 10000 ? formatInt(sum("requests")) : compact(sum("requests")))),
+        h("div", null, h("span", { class: "tiny dim cut" }, t("cacheHit")), h("b", null, prompt > 0 ? percent(sum("cacheRead") / prompt) : "—"))),
+      series.total > 0 ? [
+        h("div", { class: "chart" }, stackedBars(series, { metric, field: "model", height: "minmax(140px, 1fr)", dates: 4 })),
+        h("div", { class: "list" }, series.items.map((item) => h("div", null,
+          mark("model", item.key), h("span", { class: "cut name" }, nameOf("model", item.key)), h("b", null, figure(item.total, metric)), h("span", { class: "share dim" }, percent(item.share))))),
+      ] : empty(t("noMatch"), "")),
   ];
 }
 
 // ---- The panel ----
 
-export function panelPage() {
-  const { ui } = app;
+export function panelPage({ entering = false } = {}) {
+  const { ui, data } = app;
   const tab = ui.panelTab;
-  const status = syncStatus();
   const open = (page) => () => app.shellCall("open_dashboard", { page });
+  const { sync } = data;
+  const synced = app.syncError ? h("button", { class: "cut bad", tip: reason(app.syncError), onclick: open("settings") }, t("syncFailed", { message: reason(app.syncError) }))
+    : sync.enabled && sync.lastMs && h("span", { class: "cut" }, t("synced", { time: ago(sync.lastMs) }));
   return [
     h("header", null,
-      h("div", null, iconButton("power", t("quit"), () => app.shellCall("quit"))),
       segmented(t("pages"), tab, [["quota", t("quota")], ["statistics", t("statistics")]], (next) => { ui.panelTab = next; app.render({ top: true }); }),
-      h("div", null, iconButton("refresh", t("refresh"), app.refresh, { spinning: ui.busy.has("refresh") }), iconButton("window", t("dashboard"), open("overview")), iconButton("gear", t("settings"), open("settings")))),
-    h("main", null, h("div", { class: tab === "quota" ? "limits" : "statistics" }, tab === "quota" ? quotas() : statistics(),
-      status.dot === "bad" && h("p", { class: "small bad" }, status.text))),
+      h("span", { class: "space" }),
+      iconButton("window", t("dashboard"), open("overview")), iconButton("gear", t("settings"), open("settings"))),
+    h("main", null, h("div", { class: `${tab === "quota" ? "limits" : "statistics"}${entering ? " enter" : ""}` }, tab === "quota" ? quotas() : statistics())),
+    h("footer", null,
+      h("button", { class: `link${ui.busy.has("refresh") ? " spin" : ""}`, tip: t("refresh"), "aria-label": t("refresh"), onclick: app.refresh },
+        icon("refresh"), ui.busy.has("refresh") ? t("refreshing") : t("updated", { time: ago(data.at) })),
+      h("span", { class: "space" }), synced),
   ];
 }
 
-let quotaHeight = 0;
-/** Tells the shell how tall the panel wants to be. Statistics are at least as tall as the quotas were, so that changing tabs moves nothing. */
+/** Both tabs fit in this much on most computers, so changing between them moves nothing. */
+const USUAL = 496;
+let quotaHeight = USUAL;
+/** Tells the shell how tall the panel wants to be. */
 export function fitPanel(root) {
-  const main = root.querySelector("main");
-  const page = main.firstElementChild;
+  const page = root.querySelector("main")?.firstElementChild;
+  if (!page) return app.shellCall("fit_panel", { height: USUAL });
   page.style.flex = "none"; // its own height, not the window's
-  const height = Math.ceil(root.querySelector("header").offsetHeight + page.offsetHeight) + 2;
+  const height = [root.querySelector("header"), page, root.querySelector("footer")].reduce((sum, part) => sum + part.offsetHeight, 2);
   page.style.flex = "";
-  if (app.ui.panelTab === "quota") quotaHeight = height;
-  app.shellCall("fit_panel", { height: Math.max(height, quotaHeight) });
+  if (app.ui.panelTab === "quota") quotaHeight = Math.max(USUAL, height);
+  return app.shellCall("fit_panel", { height: Math.max(height, quotaHeight) });
 }

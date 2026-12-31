@@ -7,8 +7,8 @@ import { agentColor } from "../../engine/shared/chart.js";
 import { formatCost } from "../../engine/stats/analytics.js";
 import { baselineRuns, timelineMax } from "../../engine/stats/plan-chart-math.js";
 import { comboShareRate, layoutVerticalNodes, pickTokens, prepareFlowData, solveLabelPositions, trueCacheHitRate } from "../../engine/stats/plan-flow-math.js";
-import { ago, app, colourOf, compact, count, logoOf, nameOf, nowSeconds, percent, run, shortDate, stamp, t, tone, until } from "../app.js";
-import { dot, framed } from "../charts.js";
+import { ago, app, colourOf, compact, count, nameOf, nowSeconds, percent, run, shortDate, stamp, t, tone, until } from "../app.js";
+import { dot, framed, mark } from "../charts.js";
 import { button, card, empty, h, logo, pick, segmented, svg, tipOf } from "../dom.js";
 
 // ---- Accounts ----
@@ -20,46 +20,50 @@ export const cardsOf = () => {
 
 const shown = (used) => Math.round(app.data.prefs.quotaLeft ? 100 - used : used);
 
-/** One window: its bar, with a mark for how much of its time is gone. */
+/** One window: when it resets, the part left or used, and a bar with a notch for its time. Only one that runs short has a colour. */
 export function meter(m) {
   const left = app.data.prefs.quotaLeft;
   const name = localizeWindowLabel(m.name, app.lang);
-  if (m.used == null) return h("div", { class: "meter" }, h("span", { class: "cut dim" }, name), h("span", { class: "bar" }), h("b", null, "—"), h("span", { class: "small dim" }, t("hasReset")));
+  const row = (when, value) => h("div", { class: "line" }, h("span", { class: "cut" }, name), h("span", { class: "tiny dim cut" }, when), h("span", { class: "space" }), h("b", null, value));
+  if (m.used == null) return h("div", { class: "meter" }, row(t("hasReset"), "—"), h("div", { class: "bar" }));
   const time = m.elapsed == null ? null : left ? 1 - m.elapsed : m.elapsed;
   const pace = m.pace && t({ fast: "paceFast", slow: "paceSlow", even: "paceEven" }[m.pace]);
-  return h("div", { class: "meter", tip: pace ? t("paceTip", { pace, used: Math.round(m.used), time: Math.round(m.elapsed * 100) }) : null },
-    h("span", { class: "cut dim" }, name),
-    h("span", { class: `bar ${m.level}`, role: "meter", "aria-label": name, "aria-valuenow": shown(m.used), "aria-valuemin": "0", "aria-valuemax": "100" },
-      h("i", { style: { width: `${left ? 100 - m.used : m.used}%` } }), time != null && h("em", { style: { left: `${time * 100}%` } })),
-    h("b", { class: m.level }, `${shown(m.used)}%`),
-    h("span", { class: "small dim", tip: m.resetsAtMs && `${t("resetsIn", { time: until(m.resetsAtMs) })}\n${stamp(m.resetsAtMs)}` }, m.resetsAtMs ? until(m.resetsAtMs) : ""));
+  const about = [`${t(left ? "quotaLeft" : "quotaUsed")} ${shown(m.used)}%`, m.resetsAtMs && `${t("resetsIn", { time: until(m.resetsAtMs) })} (${stamp(m.resetsAtMs)})`, pace && t("paceTip", { pace, used: Math.round(m.used), time: Math.round(m.elapsed * 100) })];
+  return h("div", { class: `meter ${m.level}`, tip: about.filter(Boolean).join("\n") },
+    row(m.resetsAtMs ? t("resetsIn", { time: until(m.resetsAtMs) }) : "", `${shown(m.used)}%`),
+    h("div", { class: "bar", role: "meter", "aria-label": name, "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(shown(m.used)) },
+      h("i", { style: { width: `${shown(m.used)}%` } }), time != null && h("em", { style: { left: `${time * 100}%` } })));
 }
 
 const BALANCE = { accountBalance: "balance", quotaKeyBudget: "keyBudget", quotaKeyUsed: "keyUsed" };
 
-export function quotaCard(c, { compactly = false } = {}) {
-  const accounts = compactly ? [] : c.accounts;
-  return h("section", { class: `card quota-card${c.stale || c.problem ? " stale" : ""}` },
-    h("header", null,
-      logo(app.logoUrl(c.logo)), h("h2", { class: "cut" }, c.name), c.plan && h("span", { class: "tag" }, c.plan), h("span", { class: "space" }),
-      c.balance ? h("b", { tip: t(BALANCE[c.balanceKind] ?? "balance") }, c.balance)
-        : h("span", { class: "small dim", tip: c.stale ? t("stale") : null }, c.loading ? t("readingNow") : c.readAtMs ? t("readAt", { time: ago(c.readAtMs) }) : "")),
-    c.problem && h("p", { class: "small bad" }, c.problem),
-    accounts.length > 0
-      ? accounts.map((a) => h("div", { class: "account" },
-        h("div", { class: "small" }, dot(a.active ? "var(--good)" : "var(--rest)"), h("span", { class: "cut" }, a.label), a.active && h("span", { class: "dim" }, t("activeAccount"))),
-        a.problem ? h("p", { class: "small bad" }, a.problem) : a.meters.map(meter)))
-      : c.meters.map(meter));
+/** An account's name and plan. When it was read is only said once that is a while ago. */
+export const quotaHead = (c) => [
+  logo(app.logoUrl(c.logo)), h("b", { class: "cut" }, c.name), c.plan && h("span", { class: "small dim cut" }, c.plan), h("span", { class: "space" }),
+  c.loading ? h("span", { class: "tiny dim" }, t("readingNow")) : (c.stale || c.problem) && c.readAtMs && h("span", { class: "tiny dim", tip: t("stale") }, t("readAt", { time: ago(c.readAtMs) })),
+];
+
+/** An account's windows; with `all`, those of each of its sign-ins, and `extra` about each. */
+export function accountBody(c, { all = false, extra = () => [] } = {}) {
+  const problem = (text) => text && h("p", { class: "small bad" }, text);
+  if (!all || !c.accounts.length) return [problem(c.problem), c.meters.map(meter)];
+  return [problem(c.problem), c.accounts.map((a) => {
+    const [action, more] = extra(a);
+    return h("div", { class: "account" },
+      h("div", { class: "line small" }, h("span", { class: "cut" }, a.label), a.active && h("span", { class: "tag" }, t("activeAccount")), h("span", { class: "space" }), action),
+      a.problem ? problem(a.problem) : a.meters.map(meter), more);
+  })];
 }
 
-/** The quotas in short: a card for each account with limits, and the balances in one line. */
-export function quotaGlance() {
+export const balanceRow = (c) => h("div", { class: "balance", tip: t(BALANCE[c.balanceKind] ?? "balance") }, logo(app.logoUrl(c.logo)), h("span", { class: "cut" }, c.name), h("b", null, c.balance));
+
+/** Every account in one card: a column each, and one for the balances. */
+export function quotaCard({ all = false } = {}) {
   const cards = cardsOf();
-  const [limits, balances] = [cards.filter((c) => !c.balance), cards.filter((c) => c.balance)];
-  return [
-    limits.length > 0 && h("div", { class: "grid quotas" }, limits.map((c) => quotaCard(c, { compactly: true }))),
-    balances.length > 0 && h("div", { class: "card balances" }, balances.map((c) => h("span", { class: "line", tip: t(BALANCE[c.balanceKind] ?? "balance") }, logo(app.logoUrl(c.logo)), h("span", { class: "dim" }, c.name), h("b", null, c.balance)))),
-  ];
+  const balances = cards.filter((c) => c.balance);
+  return cards.length > 0 && card({}, h("div", { class: "columns" },
+    cards.filter((c) => !c.balance).map((c) => h("div", { class: `quota${c.stale || c.problem ? " stale" : ""}` }, h("div", { class: "quota-head" }, quotaHead(c)), accountBody(c, { all }))),
+    balances.length > 0 && h("div", { class: "quota" }, h("div", { class: "quota-head dim" }, t("balances")), balances.map(balanceRow))));
 }
 
 // ---- Weeks ----
@@ -67,7 +71,7 @@ export function quotaGlance() {
 const accentOf = (account) => tone(agentColor(account.harness));
 const rangeOf = (cycle) => `${shortDate(cycle.startMs)} – ${shortDate(cycle.endMs)}`;
 const usedOf = (cycle) => (cycle.exhausted ? 100 : cycle.peakPercent);
-const HEIGHT = 170;
+const HEIGHT = 180;
 
 function weeksChart(account, chosen) {
   const includeCache = app.data.config.includeCache;
@@ -83,7 +87,7 @@ function weeksChart(account, chosen) {
     const more = !week.exhausted && est != null && est > actual ? est : null;
     const about = tipOf([rangeOf(week), week.isCurrent && t("current"), account.severalPlans && week.plan].filter(Boolean).join(" · "), [
       { colour: accent, name: t("weekUsed"), value: `${compact(actual)} · ${used == null ? t("notRead") : `${Math.round(used)}%`}` },
-      more && { colour: "var(--estimate)", name: t("ifFull"), value: `${week.estimatedFull.rough ? "≈" : ""}${compact(more)}` },
+      more && { colour: "var(--rest)", name: t("ifFull"), value: `${week.estimatedFull.rough ? "≈" : ""}${compact(more)}` },
       { name: t("cacheHit"), value: percent(trueCacheHitRate(week.actual)) },
       { name: t("cost"), value: formatCost(week.actual.cost ?? 0) },
     ].filter(Boolean), [week.fiveHourStats.cycleCount && t("fiveHours", { n: week.fiveHourStats.cycleCount }), week.estimatedFull?.rough && more && t("rough")].filter(Boolean).join(" · ") || null);
@@ -93,8 +97,8 @@ function weeksChart(account, chosen) {
     },
       h("span", { class: "week" },
         more && h("i", { class: `estimate${more > top ? " off" : ""}`, style: { height: height(more) } }),
-        h("i", { style: { height: height(actual), background: week.exhausted ? "var(--bad)" : accent } }),
-        used != null && h("span", { class: "tiny", style: { bottom: `calc(${height(Math.max(actual, more ?? 0))} + 3px)` } }, `${Math.round(used)}%`)));
+        h("i", { style: { height: height(actual), background: accent } }),
+        used != null && h("span", { class: `tiny${week.exhausted ? " bad" : ""}`, style: { bottom: `calc(${height(Math.max(actual, more ?? 0))} + 3px)` } }, `${Math.round(used)}%`)));
   });
   const n = bars.length;
   const chart = framed([
@@ -158,7 +162,7 @@ function flow(view) {
   return [
     h("div", { class: "flow", style: { height: `${height}px` } },
       h("div", { class: "labels" }, left.map((node, i) => {
-        return label(node, leftAt[i], { name: nameOf("model", node.key), lead: logo(logoOf("model", node.key)) ?? dot(colourOf("model", node.key)), note: count(node.data.requests, "requestsOf", "requestOne") });
+        return label(node, leftAt[i], { name: nameOf("model", node.key), lead: mark("model", node.key), note: count(node.data.requests, "requestsOf", "requestOne") });
       })),
       svg(`<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${bands.join("")}${ends(left, 0, (key) => colourOf("model", key)).join("")}${ends(right, 98, effortTone).join("")}</svg>`),
       h("div", { class: "labels" }, right.map((node, i) => {
@@ -180,7 +184,7 @@ function planCards(account) {
   const combo = view.baseline && `${nameOf("model", view.baseline.model)} ${effortLabel(view.baseline.effort)}`;
   const { chart, reference } = weeksChart(account, tab === "current" ? index : null);
   const markable = app.shell.live && tab === "current" && (week.manualExhausted || (week.telemetry !== "measured" && !week.exhausted));
-  const mark = () => run("mark", async () => {
+  const markFull = () => run("mark", async () => {
     await app.job("mark-exhausted", { accountId: account.id, harness: account.harness, poolId: account.poolId, resetsAtMs: week.endMs, exhausted: !week.manualExhausted });
     await app.reload();
   });
@@ -197,25 +201,20 @@ function planCards(account) {
       side: h("div", { class: "keys" },
         h("span", { class: "dim" }, t("perDay", { n: compact(pickTokens(view.actual, app.data.config.includeCache) / 7) })),
         combo && Number.isFinite(view.mixRate) && h("span", { class: "tag", tip: t("rateTip", { combo }) }, t("rate", { n: `${view.mixRate.toFixed(2)}×` })),
-        markable && button(week.manualExhausted ? t("unmarkFull") : t("markFull"), mark, { kind: "small", tip: t("markTip"), disabled: ui.busy.has("mark") })),
+        markable && button(week.manualExhausted ? t("unmarkFull") : t("markFull"), markFull, { kind: "small", tip: t("markTip"), disabled: ui.busy.has("mark") })),
     }, h("div", { class: "plan" }, h("div", { class: "summaries" }, views.map(([id, title, v]) => summaryCard(id, title, v, id === tab))), h("div", null, flow(view)))),
   ];
 }
 
 export function quotaPage() {
-  const cards = cardsOf();
   const { plans } = app.data;
+  const accounts = quotaCard({ all: true });
   const account = plans.find((p) => p.id === app.ui.plan) ?? plans[0];
-  const groups = [[t("accounts"), cards.filter((c) => !c.api)], [t("balances"), cards.filter((c) => c.api)]].filter(([, list]) => list.length);
   const choose = (id) => { Object.assign(app.ui, { plan: id, week: null, planTab: "current" }); app.render(); };
-  const options = plans.map((p) => [p.id, [p.name, p.label].filter(Boolean).join(" · ")]);
+  const options = plans.map((p) => [p.id, plans.some((o) => o !== p && o.name === p.name) ? `${p.name} · ${p.label}` : p.name]);
   return [
-    groups.length ? groups.map(([title, list]) => h("div", { class: "group" }, h("h3", null, title), h("div", { class: "grid quotas" }, list.map((c) => quotaCard(c)))))
-      : !account && card({}, empty(t("noQuota"), t("noQuotaDesc"))),
-    account && h("div", { class: "toolbar" }, h("h3", null, t("spentOn")), h("span", { class: "space" }),
-      plans.length > 1 && (plans.length <= 3 ? segmented(t("accounts"), account.id, options, choose) : pick(t("accounts"), account.id, options, choose)),
-      account.plan && h("span", { class: "tag" }, account.plan)),
+    accounts || (!account && card({}, empty(t("noQuota"), t("noQuotaDesc")))),
+    plans.length > 1 && h("div", { class: "toolbar" }, plans.length <= 4 ? segmented(t("accounts"), account.id, options, choose) : pick(t("accounts"), account.id, options, choose)),
     account && planCards(account),
   ];
 }
-

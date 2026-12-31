@@ -19,7 +19,7 @@ export const app = {
   error: null,
   syncError: null,
   agy: null, // the saved Antigravity accounts, once the settings asked for them
-  shell: { platform: "", version: "", autostart: null, live: true },
+  shell: { platform: "", version: "", locale: null, autostart: null, live: true },
   logoUrl: (file) => `../engine/logos/${file}`,
   lang: "en",
   t: translator("en"),
@@ -33,7 +33,7 @@ export const t = (key, values) => app.t(key, values);
 export const reason = (message) => (/^err[A-Z]/.test(message) ? t(message) : message);
 
 export function setLanguage(wanted) {
-  app.lang = wanted === "en" || wanted === "zh" ? wanted : /^zh/i.test(navigator.language) ? "zh" : "en";
+  app.lang = wanted === "en" || wanted === "zh" ? wanted : /^zh/i.test(app.shell.locale ?? navigator.language) ? "zh" : "en";
   app.t = translator(app.lang);
   document.documentElement.lang = app.lang === "zh" ? "zh-CN" : "en";
 }

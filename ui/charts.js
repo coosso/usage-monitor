@@ -8,32 +8,36 @@ import { h, icon, logo, svg, tipOf } from "./dom.js";
 import { OTHER } from "./model.js";
 
 export const dot = (colour) => h("i", { class: "dot", style: { background: colour } });
-/** A thing's mark: a dot in its colour, and its logo when it has one. */
+/** A thing's mark: its logo in its colour, or a dot when it has none. */
 export function mark(field, key, provider) {
-  return h("span", { class: "mark" }, dot(colourOf(field, key)), logo(logoOf(field, key, provider)));
+  const file = logoOf(field, key, provider);
+  return h("span", { class: "mark", style: { color: colourOf(field, key) } }, file ? logo(file) : dot(colourOf(field, key)));
 }
 
 // ---- Parts of a whole ----
 
 /** One bar split by share; its parts are `{ name, value, colour, onclick }`. */
-export function ribbon(parts, { format = compact, tall = false } = {}) {
+export function ribbon(parts, { format = compact } = {}) {
   const total = parts.reduce((sum, part) => sum + part.value, 0);
-  return h("div", { class: `ribbon${tall ? " tall" : ""}` }, parts.filter((part) => part.value > 0).map((part) =>
+  return h("div", { class: "ribbon" }, parts.filter((part) => part.value > 0).map((part) =>
     h(part.onclick ? "button" : "span", {
       style: { flexGrow: part.value / total, background: part.colour }, onclick: part.onclick, tabindex: part.onclick ? "-1" : null, "aria-hidden": "true",
       tip: tipOf(part.name, [{ colour: part.colour, name: percent(part.value / total), value: format(part.value) }]),
     })));
 }
 
-/** What the tokens of a sum are, each part written out. */
-export function composition(summary) {
-  const parts = ["input", "output", "cacheRead", "cacheWrite"].map((key) => ({ name: t(key), value: summary[key], colour: tone(TOKEN_PART_COLORS[key]) }));
+/** A ribbon with each of its parts written out under it. */
+export function shares(parts, { format = compact, exact = format } = {}) {
   const total = parts.reduce((sum, part) => sum + part.value, 0);
   return h("div", { class: "composition" },
-    ribbon(parts, { format: formatInt }),
-    h("div", { class: "keys" }, parts.map((part) => h("span", { tip: `${part.name}: ${formatInt(part.value)}` },
-      dot(part.colour), h("span", { class: "dim" }, part.name), h("b", null, compact(part.value)), h("span", { class: "dim" }, percent(total ? part.value / total : 0))))));
+    ribbon(parts, { format: exact }),
+    h("div", { class: "keys" }, parts.map((part) => h(part.onclick ? "button" : "span", { tip: `${part.name}: ${exact(part.value)}`, onclick: part.onclick },
+      dot(part.colour), h("span", { class: "dim" }, part.name), h("b", null, format(part.value)), h("span", { class: "dim" }, percent(total ? part.value / total : 0))))));
 }
+
+/** What the tokens of a sum are. */
+export const composition = (summary) => shares(["input", "output", "cacheRead", "cacheWrite"]
+  .map((key) => ({ name: t(key), value: summary[key], colour: tone(TOKEN_PART_COLORS[key]) })), { exact: formatInt });
 
 export const legend = (field, items) => h("div", { class: "keys" }, items.map((item) =>
   h("span", null, dot(colourOf(field, item.key)), h("span", null, nameOf(field, item.key, item.name)), h("span", { class: "dim" }, percent(item.share)))));
@@ -141,24 +145,24 @@ export function sparkline(series, key, { metric, field }) {
     hover(values.length, (i) => tipOf(nameOf(field, key), [{ colour, name: stepName(series.unit, series.bars[i]), value: figure(values[i], metric) }])));
 }
 
-/** Which groups were in use when: a row each, darker where there was more. */
-export function matrix(series, { metric, field, chosen, onpick }) {
-  const items = series.items.filter((item) => item.key !== OTHER);
-  const top = Math.max(...items.flatMap((item) => item.values));
+/** Which groups were in use when: a row each, darker where there was more. `about` tells more of one, and `foot` stands under them. */
+export function matrix(series, groups, { metric, field, chosen, onpick, about, foot }) {
+  const items = groups.map((group) => ({ ...group, values: series.lines.get(group.key) ?? series.bars.map(() => 0) }));
+  const top = Math.max(...[...series.lines.values()].flat());
   return h("div", { class: "matrix" },
     items.map((item) => {
       const name = nameOf(field, item.key, item.name);
       const colour = colourOf(field, item.key);
       return h("button", { class: item.key === chosen ? "on" : null, "aria-label": t("open", { name }), "aria-pressed": String(item.key === chosen), onclick: () => onpick(item.key) },
-        h("span", { class: "name" }, dot(colour), h("span", { class: "cut" }, name)),
+        h("span", { class: "name", tip: `${name}\n${about(item)}` }, mark(field, item.key), h("span", { class: "cut" }, name)),
         h("span", { class: "cells" }, item.values.map((value, i) => h("i", {
           class: `s${activityLevel(value, top) + 1}`, style: value > 0 ? { background: colour } : null,
           tip: tipOf(name, [{ colour, name: stepName(series.unit, series.bars[i]), value: amount(value, metric) }]),
         }))),
-        h("b", null, figure(item.total, metric)), h("span", { class: "tiny dim" }, percent(item.share)));
+        h("b", null, figure(item.value, metric)), h("span", { class: "small dim" }, percent(item.share)));
     }),
     h("div", { class: "axis" }, h("span"), ticks(series), h("span"), h("span")),
-    h("div", { class: "steps tiny dim" }, t("less"), [0, 1, 2, 3, 4, 5].map((step) => h("i", { class: `s${step}` })), t("more")));
+    h("div", { class: "steps tiny dim" }, foot, h("span", { class: "space" }), t("less"), [0, 1, 2, 3, 4, 5].map((step) => h("i", { class: `s${step}` })), t("more")));
 }
 
 // ---- The year ----
@@ -182,11 +186,10 @@ export function heatmap({ weeks, months, total }, { metric, mode, day, onpick })
 // ---- Lists ----
 
 /** A row with a bar: a thing's mark and name, its figure, and how it compares with the largest. */
-export function barRow({ lead, name, sub = null, share, value, width, colour, onclick, on = false, label = null, tip = null }) {
-  return h(onclick ? "button" : "div", { class: `row${on ? " on" : ""}`, onclick, "aria-label": label, "aria-pressed": onclick ? String(on) : null, tip },
+export function barRow({ lead, name, share, value, width, colour, onclick, label = null, tip = null }) {
+  return h(onclick ? "button" : "div", { class: "row", onclick, "aria-label": label, tip },
     h("span", { class: "line" }, lead, h("span", { class: "cut name" }, name), h("b", null, value), h("span", { class: "share dim" }, percent(share))),
-    h("span", { class: "track" }, width > 0 && h("i", { style: { width: `${width * 100}%`, background: colour } })),
-    sub && h("span", { class: "sub small dim" }, sub.map((text) => h("span", { class: "cut" }, text))));
+    h("span", { class: "track" }, width > 0 && h("i", { style: { width: `${width * 100}%`, background: colour } })));
 }
 
 /** Groups in one card: the bar they make together, then the largest of them. */
@@ -195,17 +198,17 @@ export function distribution({ title, sub, field, groups, metric, limit = 5, onp
   const rest = groups.slice(limit).reduce((sum, g) => sum + g.value, 0);
   const parts = shown.map((g) => ({ name: nameOf(field, g.key, g.name), value: g.value, colour: colourOf(field, g.key), onclick: () => onpick(g.key) }));
   if (rest > 0) parts.push({ name: t("other"), value: rest, colour: "var(--rest)" });
-  return h("section", { class: "card distribution" },
-    h("header", null, h("div", { class: "heads" }, h("h2", null, title), h("p", { class: "small dim" }, sub)),
+  return h("section", { class: "card" },
+    h("header", null, h("div", { class: "heads" }, h("h2", null, title), h("span", { class: "small dim" }, sub)),
       onall && h("button", { class: "link", onclick: onall, "aria-label": `${t("viewAll")}: ${title}` }, t("viewAll"), icon("next"))),
     ribbon(parts, { format: (value) => figure(value, metric) }),
     h("div", { class: "list" }, shown.map((g) => {
       const name = nameOf(field, g.key, g.name);
       return h("button", { onclick: () => onpick(g.key), "aria-label": t("open", { name }) },
-        mark(field, g.key, g.provider), h("span", { class: "cut name", tip: name }, name), h("b", null, figure(g.value, metric)), h("span", { class: "share dim" }, percent(g.share)), icon("next"));
+        mark(field, g.key, g.provider), h("span", { class: "cut name", tip: name }, name), h("b", null, figure(g.value, metric)), h("span", { class: "share dim" }, percent(g.share)));
     })));
 }
 
 /** Figures in a strip: `{ label, value, note, tip }`. */
-export const figures = (items) => h("div", { class: "figures" }, items.filter(Boolean).map(({ label, value, note, tip, kind }) =>
-  h("div", { tip }, h("span", { class: "small dim cut" }, label), h("b", null, value), h("span", { class: `small cut ${kind ?? "dim"}` }, note ?? "\u00a0"))));
+export const figures = (items) => h("div", { class: "figures" }, items.filter(Boolean).map(({ label, value, note, tip }) =>
+  h("div", { tip }, h("span", { class: "small dim cut" }, label), h("b", null, value), note && h("span", { class: "small dim cut" }, note))));

@@ -22,7 +22,7 @@ use crate::{beat, dashboard};
 pub const PANEL: &str = "panel";
 const ID: &str = "tray";
 const WIDTH: f64 = 376.0;
-const FIRST_HEIGHT: f64 = 480.0;
+const FIRST_HEIGHT: f64 = 496.0;
 const MIN_HEIGHT: f64 = 120.0;
 /// Between the menu bar and the panel, and between the panel and the screen's edges.
 const GAP: f64 = 4.0;

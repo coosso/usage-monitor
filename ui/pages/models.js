@@ -39,10 +39,10 @@ function rankingTable({ models, series, metric }) {
   };
   return h("div", { class: "table", "data-keep": "ranking" }, h("table", null,
     h("thead", null, h("tr", null, h("th", null, t("model")), h("th", { tip: t("ownScale") }, t("trend")), columns.map(head), h("th", null, t("agents")))),
-    h("tbody", null, shownOf("ranking", sorted, SHOWN).map((m, i) => {
+    h("tbody", null, shownOf("ranking", sorted, SHOWN).map((m) => {
       const name = nameOf("model", m.key);
       return h("tr", null,
-        h("td", null, h("span", { class: "line" }, h("span", { class: "rank small dim" }, i + 1), mark("model", m.key, m.provider),
+        h("td", null, h("span", { class: "line" }, mark("model", m.key, m.provider),
           h("button", { class: "cut name", tip: `${name}\n${m.name}`, "aria-label": t("open", { name }), onclick: () => { ui.filters = { ...ui.filters, model: m.key }; app.render({ top: true }); } }, name))),
         h("td", null, sparkline(series, m.key, { metric, field: "model" })),
         columns.map((c) => h("td", { class: c.strong ? "strong" : null, tip: c.tip?.(m, metric) || null }, c.text(m, metric))),

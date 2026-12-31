@@ -33,6 +33,7 @@ fn shell_info(app: AppHandle) -> Value {
     json!({
         "platform": std::env::consts::OS,
         "version": app.package_info().version.to_string(),
+        "locale": sys_locale::get_locale(),
         "autostart": app.autolaunch().is_enabled().ok(),
     })
 }

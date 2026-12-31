@@ -189,9 +189,8 @@ function sync() {
         h("div", { class: "whole" }, labelled(t("url"), field("sync", "url", { type: "url", placeholder: "https://example.com/dav/usage" }, follow), about)),
         labelled(t("username"), field("sync", "username")),
         labelled(t("password"), password),
-        labelled(t("deviceName"), field("sync", "machine", { "aria-label": t("deviceName") }))),
-      h("div", { class: "line" }, noteOf("check-sync", t("testing")) || noteOf("save-sync", t("saving")), h("span", { class: "space" }),
-        check, button(t("save"), null, { kind: "primary" }))),
+        labelled(t("deviceName"), field("sync", "machine", { "aria-label": t("deviceName") })),
+        h("div", { class: "actions" }, noteOf("check-sync", t("testing")) || noteOf("save-sync", t("saving")), check, button(t("save"), null, { kind: "primary" })))),
     data.devices.length > 1 && data.devices.map((d) => item(d.name, [d.local && t("thisComputer"), d.lastUsedMs ? t("lastUsed", { time: ago(d.lastUsedMs) }) : t("neverUsed")].filter(Boolean).join(" · "))));
 }
 
@@ -249,7 +248,7 @@ function data() {
     item(t("exportTitle"), t("exportDesc"), button(t("exportHtml"), make, { disabled: ui.busy.has("export") })),
     ui.note?.key === "export" && h("div", { class: "line item" }, noteOf("export"), !ui.note.bad && button(t("showFile"), () => app.shellCall("reveal", { path: ui.exported }))),
     item(t("ledger"), t("ledgerDesc"), h("code", { class: "small dim" }, app.data.dataDir)),
-    item(t("version"), null, h("span", { class: "dim" }, app.shell.version)));
+    item(t("version"), app.shell.version, button(t("quitApp"), () => app.shellCall("quit"))));
 }
 
 export function settingsPage() {

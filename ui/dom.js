@@ -66,7 +66,7 @@ export const segmented = (label, value, options, onpick) =>
 
 /** A card with a heading; `side` is what stands at the heading's right. */
 export const card = ({ title, sub = null, side = null, kind = "" }, ...body) => h("section", { class: `card ${kind}` },
-  title && h("header", null, h("div", { class: "heads" }, h("h2", null, title), sub && h("p", { class: "small dim" }, sub)), side), body);
+  title && h("header", null, h("div", { class: "heads" }, h("h2", null, title), sub && h("span", { class: "small dim" }, sub)), side), body);
 export const empty = (title, desc, action) => h("div", { class: "empty" }, h("b", null, title), h("p", { class: "dim" }, desc), action);
 
 /** The button under a list that shows only its first rows. */
@@ -89,13 +89,20 @@ export const tipOf = (title, rows = [], note = null) => () => [
   note && h("div", { class: "note" }, note),
 ];
 
+/** Tooltips come after a moment, and at once while going from one to the next. */
 export function watchTooltips(tip) {
   let shown = null;
-  const hide = () => { shown = null; tip.hidden = true; };
+  let waiting = null;
+  const hide = () => { clearTimeout(waiting); shown = null; tip.hidden = true; };
   const show = (anchor) => {
     if (anchor === shown) return;
     if (!anchor) { hide(); return; }
+    clearTimeout(waiting);
     shown = anchor;
+    if (tip.hidden) waiting = setTimeout(() => { if (anchor.isConnected) place(anchor); }, 160);
+    else place(anchor);
+  };
+  const place = (anchor) => {
     const content = typeof anchor.tipOf === "function" ? anchor.tipOf() : [anchor.dataset.tip];
     tip.replaceChildren(...content.flat(Infinity).filter(Boolean));
     tip.hidden = false;

@@ -1,5 +1,5 @@
-// Agents and projects: a list at the left, and all about the one chosen at
-// the right. Each has the other in it, and opens it.
+// Agents and projects: all of them over time, and below it all about the one
+// chosen there. Each has the other in it, and opens it.
 import { dayKeyAt, formatCost, formatInt } from "../../engine/stats/analytics.js";
 import { ago, amount, app, colourOf, compact, count, dayName, duration, figure, nameOf, percent, stamp, t } from "../app.js";
 import { barRow, composition, figures, legend, mark, matrix, stackedAreas, stackedBars } from "../charts.js";
@@ -63,70 +63,64 @@ function sessions(detail, field, onpick) {
     list.length > SESSIONS && more(key, list.length));
 }
 
-function detailCards(field, d, { name, sub, side, trend, sections }, metric) {
-  return h("div", { class: "detail" },
+function detailCards(field, d, { name, sub, side, sections }, metric) {
+  return [
     card({ title: h("span", { class: "line" }, mark(field, d.id ?? d.key), name), sub, side }, figures([
       { label: t("tokens"), value: compact(d.tokens), note: `${compact(d.input)} / ${compact(d.output)}`, tip: `${t("input")} ${formatInt(d.input)}\n${t("output")} ${formatInt(d.output)}` },
       { label: t("cost"), value: formatCost(d.cost), note: d.requests > 0 && t("perRequest", { n: formatCost(d.cost / d.requests) }) },
       { label: t("requests"), value: formatInt(d.requests), note: count(d.sessions, "sessionsOf", "sessionOne") },
       { label: t("active"), value: duration(d.busyMs), note: d.firstMs && t("first", { day: dayName(dayKeyAt(d.firstMs)) }), tip: t("activeTip") },
       { label: t("cacheHit"), value: hitOf(d), note: t("perRequest", { n: compact(d.avgTokensPerReq) }), tip: t("perRequestTokens") },
-    ]), d.rollupTokens > 0 && h("p", { class: "small dim" }, t("imported", { n: compact(d.rollupTokens) }))),
-    card({ title: trend, sub: amount(d.series.total, metric) },
-      stackedBars(d.series, { metric, field: field === "agent" ? "model" : "agent", height: 110 }), legend(field === "agent" ? "model" : "agent", d.series.items)),
-    card({}, h("div", { class: "halves" }, sections)));
+    ]),
+      d.series.total > 0 && [stackedBars(d.series, { metric, field: field === "agent" ? "model" : "agent", height: 120 }), legend(field === "agent" ? "model" : "agent", d.series.items)],
+      h("div", { class: "group" }, h("h3", null, t("composition")), composition(d)),
+      d.rollupTokens > 0 && h("p", { class: "small dim" }, t("imported", { n: compact(d.rollupTokens) }))),
+    card({}, h("div", { class: "halves" }, sections)),
+  ];
 }
 
 const devicesTag = (machines) => machines.length > 1 && h("div", { class: "keys" }, machines.map((m) => h("span", { class: "tag" }, nameOf("device", m ?? THIS_COMPUTER))));
 
 export function agentsPage({ list, detail, series, total, metric }) {
   const { ui } = app;
-  const top = list[0].value || 1;
   const pick = (agent) => { Object.assign(ui, { agent, sessionsOf: null }); app.render(); };
   return [
-    card({ title: t("agentTrend"), sub: amount(series.total, metric) }, stackedAreas(series, { metric, field: "agent" }), legend("agent", series.items)),
-    h("div", { class: "workspace" },
-      card({ title: t("agents"), sub: `${count(list.length, "agentsOf", "agentOne")} · ${amount(total, metric)}`, kind: "side" }, h("div", { class: "rows" }, list.map((a) => barRow({
-        lead: mark("agent", a.id), name: nameOf("agent", a.id), value: figure(a.value, metric), share: a.share, width: a.value / top, colour: colourOf("agent", a.id), on: a.id === detail.id, onclick: () => pick(a.id),
-        sub: [`${count(a.projectCount, "projectsOf", "projectOne")} · ${count(a.sessions, "sessionsOf", "sessionOne")}`, metric === "cost" ? compact(a.tokens) : formatCost(a.cost)],
-      })))),
-      detailCards("agent", detail, {
-        name: nameOf("agent", detail.id), trend: t("modelsUsed"), side: devicesTag(detail.machines),
-        sub: [count(detail.projectCount, "projectsOf", "projectOne"), count(detail.modelCount, "modelsOf", "modelOne"), detail.lastMs && t("lastActive", { time: ago(detail.lastMs) })].filter(Boolean).join(" · "),
-        sections: [
-          h("div", { class: "wide" }, h("h3", null, t("composition")), composition(detail)),
-          parts(t("topProjects"), "project", detail.projects, metric, openProject), parts(t("modelsUsed"), "model", detail.models, metric),
-          h("div", { class: "wide" }, sessions(detail, "project", openProject)),
-        ],
-      }, metric)),
+    card({ title: t("agentTrend"), sub: amount(total, metric) }, stackedAreas(series, { metric, field: "agent" }),
+      // The chart's legend, and the choice of whom the rest is about.
+      h("div", { class: "choices" }, list.map((a) => h("button", { class: a.id === detail.id ? "on" : null, "aria-pressed": String(a.id === detail.id), onclick: () => pick(a.id) },
+        h("span", { class: "line small" }, mark("agent", a.id), h("span", { class: "cut" }, nameOf("agent", a.id))),
+        h("span", { class: "line" }, h("b", null, figure(a.value, metric)), h("span", { class: "small dim" }, percent(a.share))))))),
+    detailCards("agent", detail, {
+      name: nameOf("agent", detail.id), side: devicesTag(detail.machines),
+      sub: [count(detail.projectCount, "projectsOf", "projectOne"), count(detail.modelCount, "modelsOf", "modelOne"), detail.lastMs && t("lastActive", { time: ago(detail.lastMs) })].filter(Boolean).join(" · "),
+      sections: [
+        parts(t("topProjects"), "project", detail.projects, metric, openProject), parts(t("modelsUsed"), "model", detail.models, metric),
+        h("div", { class: "wide" }, sessions(detail, "project", openProject)),
+      ],
+    }, metric),
   ];
 }
 
 export function projectsPage({ list, detail, series, total, metric, unknownTokens }) {
   const { ui } = app;
-  const top = list[0].value || 1;
   const pick = (project) => { Object.assign(ui, { project, sessionsOf: null }); app.render(); };
   const chosenAt = list.findIndex((p) => p.key === detail.key);
   const shown = shownOf("projects", list, Math.max(LISTED, chosenAt < 20 ? chosenAt + 1 : 0));
   return [
-    card({ title: t("projectTrend"), sub: amount(series.total, metric) }, matrix(series, { metric, field: "project", chosen: detail.key, onpick: pick })),
-    h("div", { class: "workspace" },
-      card({ title: t("projects"), sub: `${count(list.length, "projectsOf", "projectOne")} · ${amount(total, metric)}`, kind: "side" },
-        h("div", { class: "rows" }, shown.map((p) => barRow({
-          lead: mark("project", p.key), name: nameOf("project", p.key, p.name), value: figure(p.value, metric), share: p.share, width: p.value / top, colour: colourOf("project", p.key), on: p.key === detail.key, onclick: () => pick(p.key),
-          sub: [`${count(p.sessions, "sessionsOf", "sessionOne")} · ${ago(p.lastMs)}`, p.agents.slice(0, 2).map((id) => nameOf("agent", id)).join(", ") + (p.agents.length > 2 ? ` +${p.agents.length - 2}` : "")],
-        }))),
-        list.length > LISTED && more("projects", list.length),
-        unknownTokens > 0 && h("p", { class: "small dim" }, t("noProjectNote", { n: compact(unknownTokens) }))),
-      detailCards("project", detail, {
-        name: nameOf("project", detail.key, detail.name), trend: t("agentsUsed"), side: devicesTag(detail.machines),
-        sub: h("span", { tip: detail.paths.join("\n") }, detail.paths[0], detail.paths.length > 1 && ` · ${t("mergedPaths", { n: detail.paths.length })}`),
-        sections: [
-          h("div", { class: "wide" }, h("h3", null, t("composition")), composition(detail)),
-          parts(t("agentsUsed"), "agent", detail.agents, metric, openAgent), parts(t("modelsUsed"), "model", detail.models, metric),
-          h("div", { class: "wide" }, sessions(detail, "agent", openAgent)),
-        ],
-      }, metric)),
+    card({ title: t("projectTrend"), sub: `${count(list.length, "projectsOf", "projectOne")} · ${amount(total, metric)}` },
+      matrix(series, shown, {
+        metric, field: "project", chosen: detail.key, onpick: pick,
+        about: (p) => `${count(p.sessions, "sessionsOf", "sessionOne")} · ${t("lastActive", { time: ago(p.lastMs) })}\n${p.agents.map((id) => nameOf("agent", id)).join(", ")}`,
+        foot: list.length > LISTED && more("projects", list.length),
+      }),
+      unknownTokens > 0 && h("p", { class: "small dim" }, t("noProjectNote", { n: compact(unknownTokens) }))),
+    detailCards("project", detail, {
+      name: nameOf("project", detail.key, detail.name), side: devicesTag(detail.machines),
+      sub: h("span", { tip: detail.paths.join("\n") }, detail.paths[0], detail.paths.length > 1 && ` · ${t("mergedPaths", { n: detail.paths.length })}`),
+      sections: [
+        parts(t("agentsUsed"), "agent", detail.agents, metric, openAgent), parts(t("modelsUsed"), "model", detail.models, metric),
+        h("div", { class: "wide" }, sessions(detail, "agent", openAgent)),
+      ],
+    }, metric),
   ];
 }
-

@@ -259,7 +259,9 @@ const PAGES = {
       peak: peakOf(rows, metric, includeCache),
       streak: streakStats(matching, { today, includeCache }),
       heatmap: heatmapOf(matching, { ...scope, mode: heatMode }),
-      total: glanceOf(rows, includeCache),
+      // Models have no working time of their own; agents do.
+      seriesField: metric === "active" ? "agent" : "model",
+      series: stackOf(rows, { ...scope, keyOf: KEY_OF[metric === "active" ? "agent" : "model"], limit: 5 }),
       day: { day: day ?? today, ...glanceOf(matching.filter((row) => row.day === (day ?? today)), includeCache) },
       groups: Object.fromEntries(["model", "agent", "project", "device"].map((field) => [field, groupRows(rows, field, metric, includeCache)])),
     };

@@ -7,7 +7,7 @@ import { METRICS, PAGE_FILTERS, PERIODS, derivePage, filterOptions, keptFilters 
 import { modelsPage } from "./pages/models.js";
 import { overviewPage } from "./pages/overview.js";
 import { fitPanel, panelPage } from "./pages/panel.js";
-import { quotaPage } from "./pages/quota.js";
+import { quotaCard, quotaPage } from "./pages/quota.js";
 import { settingsPage, syncStatus } from "./pages/settings.js";
 import { agentsPage, projectsPage } from "./pages/workspace.js";
 
@@ -124,7 +124,7 @@ function body() {
   if (ui.page === "quota") return quotaPage();
   if (ui.page === "settings") return settingsPage();
   const view = viewOf();
-  if (app.data.rows.length === 0) return [ui.page === "overview" && overviewPage(view).slice(0, 1), card({}, empty(t("noData"), t("noDataDesc")))];
+  if (app.data.rows.length === 0) return [ui.page === "overview" && quotaCard(), card({}, empty(t("noData"), t("noDataDesc")))];
   if (view.empty || view.list?.length === 0) return card({}, empty(t("noMatch"), t("noMatchDesc")));
   return PAGES[ui.page](view);
 }
@@ -135,7 +135,7 @@ let missed = false;
 let pressed = false;
 let hideTip = () => {};
 /** Draws the window. `top` goes to its start; `soft` waits while something is being typed, picked or pressed. */
-app.render = ({ top = false, soft = false } = {}) => {
+app.render = ({ top = false, soft = false, enter = top } = {}) => {
   const active = document.activeElement;
   if (soft && (pressed || (root.contains(active) && active.matches("input, select, textarea")))) {
     missed = true;
@@ -147,12 +147,12 @@ app.render = ({ top = false, soft = false } = {}) => {
   const focused = root.contains(active) ? active.getAttribute("aria-label") || active.textContent : null;
   const caret = active?.selectionStart;
   if (!app.data) root.replaceChildren(waiting());
-  else if (isPanel) root.replaceChildren(...panelPage().flat(Infinity).filter(Boolean));
+  else if (isPanel) root.replaceChildren(...panelPage({ entering: enter }));
   else {
     root.replaceChildren(sidebar(), h("main", null,
       h("header", { "data-tauri-drag-region": true }, h("h1", { "data-tauri-drag-region": true }, t(ui.page)), h("span", { class: "space", "data-tauri-drag-region": true }),
         !report && ui.page !== "settings" && iconButton("refresh", ui.busy.has("refresh") ? t("refreshing") : t("refresh"), app.refresh, { spinning: ui.busy.has("refresh") })),
-      toolbar(), h("div", { class: "page" }, [body()].flat(Infinity).filter(Boolean))));
+      toolbar(), h("div", { class: `page${enter ? " enter" : ""}` }, [body()].flat(Infinity).filter(Boolean))));
   }
   if (isPanel && (app.data || app.error)) fitPanel(root);
   hideTip();
@@ -213,7 +213,7 @@ if (report) {
     // Each time it opens, the panel starts with the quotas.
     if (isPanel && document.hidden) {
       Object.assign(ui, { panelTab: "quota", panelOpen: null });
-      app.render({ top: true });
+      app.render({ top: true, enter: false });
     }
     beat();
   });
