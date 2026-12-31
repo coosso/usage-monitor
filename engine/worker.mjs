@@ -168,7 +168,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     const input = readFileSync(0, "utf8").trim();
     process.env.PATH = widenPath(contextOf().home);
-    answer = { ok: true, ...await runJob(process.argv[2], input ? JSON.parse(input) : {}) };
+    // For invented data: leaves the sign-ins of this computer alone.
+    const agyDeps = process.env.USAGE_MONITOR_KEYCHAIN === "off" ? { keychain: { supported: false, read: async () => null } } : undefined;
+    answer = { ok: true, ...await runJob(process.argv[2], input ? JSON.parse(input) : {}, { agyDeps }) };
   } catch (error) {
     answer = { ok: false, error: reasonOf(error) };
   }

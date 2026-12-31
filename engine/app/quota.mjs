@@ -35,7 +35,7 @@ const READ = {
   claude: () => askClaude(),
   codex: (ctx) => askCodex(ctx),
   async agy(ctx) {
-    const { exitCode, payload } = await fetchAllQuotas(ctx.dataDir, ctx.home);
+    const { exitCode, payload } = await fetchAllQuotas(ctx.dataDir, ctx.home, ctx.agyDeps);
     return { code: exitCode ?? 0, stdout: payload == null ? "" : JSON.stringify(payload) };
   },
 };

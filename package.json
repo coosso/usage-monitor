@@ -4,8 +4,11 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
+    "dev": "node --no-warnings scripts/dev.mjs",
     "test": "node --test --test-reporter=dot test/*.test.*"
   }
 }

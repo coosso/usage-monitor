@@ -44,7 +44,7 @@ function linearToSrgb(c) {
   return (v <= 0.0031308 ? 12.92 * v : 1.055 * (v ** (1 / 2.4)) - 0.055) * 255;
 }
 
-function hexToOklch(hex) {
+export function hexToOklch(hex) {
   const [r, g, b] = hexToRgb(hex).map(srgbToLinear);
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
@@ -55,7 +55,7 @@ function hexToOklch(hex) {
   return { L, C: Math.hypot(A, B), H: Math.atan2(B, A) };
 }
 
-function oklchToHex({ L, C, H }) {
+export function oklchToHex({ L, C, H }) {
   const A = C * Math.cos(H);
   const B = C * Math.sin(H);
   const l_ = L + 0.3963377774 * A + 0.2158037573 * B;
