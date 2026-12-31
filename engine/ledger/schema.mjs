@@ -227,13 +227,6 @@ export function migrateLegacyDataDirIfNeeded(dataDir) {
   return migrated;
 }
 
-export function ledgerPathForStore(storePath) {
-  if (!storePath) return path.join(defaultDataDir(), "ledger.db");
-  const resolved = path.resolve(storePath);
-  if (resolved.endsWith(".db")) return resolved;
-  return path.join(path.dirname(resolved), "ledger.db");
-}
-
 export function syncConfigPathForDir(dataDir) {
   return path.join(path.resolve(dataDir), "sync-config.json");
 }

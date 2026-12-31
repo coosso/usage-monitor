@@ -1,65 +1,6 @@
-import { isPlainObject, toNonNegInt } from "./util.mjs";
 
-export const CODEX_PARSER_VERSION = 22;
-export const codexResponseIdKey = (id) => `:${id}`;
-
-const FIELDS = ["input_tokens", "cached_input_tokens", "cache_write_input_tokens", "output_tokens", "reasoning_output_tokens"];
 const ZERO = Object.freeze([0, 0, 0, 0, 0]);
 const minus = (a, b) => a.map((n, i) => n - b[i]);
-
-export function codexSpendScope(state, session) {
-  if (state.forkReplay) return state.codexReplaySpend ??= {};
-  const scopes = state.codexSpend ??= {};
-  return scopes[session] ??= {};
-}
-
-export const codexRawVector = (raw) => FIELDS.map((field) => toNonNegInt(raw?.[field]));
-
-// The per-file maxima are independent of the global dedup owner: a copied
-// interval must still subtract the records it contains. Keep deltas in raw
-// counter space so a cache reclassification does not buy new input tokens.
-export function recordCodexSpend(scope, key, current, countedLegacy = ZERO) {
-  const previous = (scope.responses ??= {})[key] ?? countedLegacy;
-  const merged = current.map((n, i) => Math.max(n, previous[i]));
-  merged[1] = Math.min(merged[0], merged[1]);
-  merged[2] = Math.min(merged[0] - merged[1], merged[2]);
-  scope.responses[key] = merged;
-  const delta = minus(merged, previous);
-  if (!delta.some(Boolean)) return delta;
-  scope.recordDelta = (scope.recordDelta ?? ZERO).map((n, i) => n + delta[i]);
-  const pending = scope.pendingRecords ??= {};
-  pending[key] = (pending[key] ?? ZERO).map((n, i) => n + delta[i]);
-  return delta;
-}
-
-// An installed compaction identifies its response. Its spend is still in
-// the response ledger; only its unacknowledged increment is removed here.
-export function excludeCodexCompaction(scope, responseId) {
-  const key = codexResponseIdKey(responseId);
-  const delta = scope.pendingRecords?.[key];
-  if (!delta) return;
-  scope.recordDelta = minus(scope.recordDelta, delta);
-  delete scope.pendingRecords[key];
-}
-
-export function isCodexWindowFill(info, rawTotal, last) {
-  const window = toNonNegInt(info.model_context_window ?? info.modelContextWindow);
-  // fill_to_context_window replaces both raw vectors with scalar-only
-  // values. The preceding internal total may never have been published.
-  return window > 0 && rawTotal?.total_tokens === window && isPlainObject(last) &&
-    !codexRawVector(rawTotal).some(Boolean) && !codexRawVector(last).some(Boolean) &&
-    Number.isSafeInteger(last.total_tokens) && last.total_tokens >= 0 && last.total_tokens <= window;
-}
-
-export function clearCodexPending(scope) {
-  delete scope.recordDelta;
-  delete scope.pendingRecords;
-  delete scope.pendingTurn;
-  delete scope.pendingTurnCompleted;
-  delete scope.pendingCarriers;
-  delete scope.pendingCounter;
-  delete scope.reorderedPending;
-}
 
 function codexIntervalResidual(increase, pending = ZERO, records) {
   const fits = (usage, capacity) => usage[0] <= capacity[0] && usage[3] <= capacity[3];

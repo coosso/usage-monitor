@@ -50,7 +50,7 @@ async function read() {
 
 /** After a change: `tray` when the tray may show it, `force` to read all quotas anew. */
 app.reload = async ({ tray = false, force = false } = {}) => {
-  if (tray || force) heard(await tick({ open: true, force, system: navigator.language }));
+  if (tray || force) heard(await tick({ open: true, force }));
   await read();
 };
 app.refresh = () => run("refresh", () => app.reload({ force: true }));

@@ -312,7 +312,9 @@ input:focus, textarea:focus { border-color: var(--accent); outline: none; }
 .field .pick, .field select { max-width: none; width: 100%; }
 .settings .card > p.dim { padding: 10px 0 12px; border-top: 1px solid var(--border); }
 
-/* The panel from the tray */
+/* The panel from the tray. On macOS the window is see-through and the page rounds its corners. */
+[data-platform="macos"].panel body { background: transparent; }
+[data-platform="macos"].panel #app { border: 1px solid var(--border); border-radius: 11px; background: var(--canvas); overflow: hidden; }
 .panel #app { flex-direction: column; }
 .panel #app > header { display: flex; align-items: center; gap: 2px; padding: 10px 10px 8px 14px; }
 .panel h1 { font-weight: 600; font-size: 13px; }

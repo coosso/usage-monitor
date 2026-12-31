@@ -1,6 +1,5 @@
 import { MAX_LINE_BYTES, isPlainObject, localDay } from "./util.mjs";
 
-export const OPENCODE_PARSER_VERSION = 4;
 const MAX_TIMESTAMP = 8_640_000_000_000_000;
 
 function bounded(column, alias) {

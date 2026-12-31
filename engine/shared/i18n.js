@@ -1,5 +1,4 @@
 // How models, exact figures and quota windows are written.
-import { formatCompact, formatInt } from "../stats/analytics.js";
 
 // Brand words keep their own casing; every other word is capitalized.
 const MODEL_WORDS = {
@@ -53,14 +52,6 @@ export function prettyModelName(raw) {
 
 export function modelDisplayName(name, lang = "en") {
   return name === "Other" && lang === "zh" ? "其他" : prettyModelName(name);
-}
-
-/** Shows Chinese compact unit alongside exact integer when >= 1万 so tooltips stay intuitive and exact. */
-export function formatTooltipNumber(value, lang = "en") {
-  const exact = formatInt(value);
-  if (lang !== "zh") return exact;
-  const compact = formatCompact(value, "zh");
-  return compact === exact ? exact : `${compact}（${exact}）`;
 }
 
 export function localizeWindowLabel(label, lang = "en") {

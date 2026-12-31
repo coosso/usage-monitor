@@ -9,6 +9,12 @@
   },
   "scripts": {
     "dev": "node --no-warnings scripts/dev.mjs",
-    "test": "node --test --test-reporter=dot test/*.test.*"
+    "test": "node --test --test-reporter=dot test/*.test.*",
+    "prepare-app": "node --no-warnings scripts/prepare-app.mjs",
+    "app": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.0"
   }
 }

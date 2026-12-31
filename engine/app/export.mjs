@@ -11,7 +11,7 @@ const IMPORT = /((?:^|\n)(?:import|export)\s[^;"']*?\sfrom\s*)(["'])(\.[^"']+)\2
 const dataUrl = (type, content) => `data:${type};base64,${Buffer.from(content).toString("base64")}`;
 
 /** The modules `entry` needs, itself included, each with its imports turned into names. */
-async function modulesOf(entry) {
+export async function modulesOf(entry) {
   const found = new Map();
   const visit = async (name) => {
     if (found.has(name)) return;

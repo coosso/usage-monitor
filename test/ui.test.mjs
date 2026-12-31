@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { buildReport } from "../engine/app/export.mjs";
 import { hexToOklch, oklchToHex } from "../engine/shared/chart.js";
+import { activityLevel } from "../engine/stats/trend-forms-math.js";
 import * as model from "../ui/model.js";
 import { WORDS, translator } from "../ui/words.js";
 
@@ -142,6 +143,14 @@ describe("report", () => {
     assert.doesNotMatch(report, /mail\.test|dav\.test|secret|\/Users\/me|"Work"/);
     assert.match(report, /"theme":"auto","lang":"zh"/);
   });
+});
+
+it("activity levels: none for zero, top step for the busiest cell", () => {
+  assert.equal(activityLevel(0, 100), -1);
+  assert.equal(activityLevel(5, 0), -1);
+  assert.equal(activityLevel(100, 100), 4);
+  assert.equal(activityLevel(1, 100), 0);
+  assert.ok(activityLevel(30, 100) > activityLevel(5, 100));
 });
 
 it("moves chart colours for a light page without changing their order", () => {

@@ -19,16 +19,9 @@ import path from "node:path";
 export const STORE_VERSION = 1;
 export const STORE_LOCK_STALE_MS = 10 * 60 * 1000;
 export const MAX_LINE_BYTES = 16 * 1024 * 1024;
-// A turn without harness-reported task boundaries is capped. This keeps idle
-// time from becoming active time without inventing sub-minute precision.
-export const MAX_TURN_MS = 2 * 60 * 60 * 1000;
 
 export function isPlainObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-export function asString(value, fallback = "unknown") {
-  return typeof value === "string" && value.length > 0 ? value : fallback;
 }
 
 export function nonEmptyString(value) {
@@ -108,10 +101,6 @@ export function hashKey(...parts) {
   return hash.digest("hex").slice(0, 24);
 }
 
-export function sessionHash(session) {
-  return hashKey("session", session);
-}
-
 export function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -156,11 +145,6 @@ export async function atomicWriteJson(file, value) {
     await unlink(temp).catch(() => {});
     throw error;
   }
-}
-
-export async function readJsonFile(file) {
-  const text = await readFile(file, "utf8");
-  return JSON.parse(text);
 }
 
 export async function backupCorruptStore(file) {
@@ -338,13 +322,4 @@ export async function withStoreLock(
       }
     }
   }
-}
-
-/** The committed lock owner, if any. Used for fast status responses. */
-export async function readStoreLockInfo(storePath) {
-  return readLockInfo(`${storePath}.lock`);
-}
-
-export function isLockBusyError(error) {
-  return /insights store is busy/.test(String(error?.message ?? ""));
 }

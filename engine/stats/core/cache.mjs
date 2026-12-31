@@ -1,4 +1,4 @@
-import { readFile, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { atomicWriteJson, isPlainObject } from "./util.mjs";
 
 // The dashboard and status paths must stay fast while a long indexer holds the
@@ -33,12 +33,6 @@ function validFingerprint(value) {
     && FINGERPRINT_FIELDS.every((field) => typeof value[field] === "string" && value[field]);
 }
 
-function sameFingerprint(left, right) {
-  return validFingerprint(left)
-    && validFingerprint(right)
-    && FINGERPRINT_FIELDS.every((field) => left[field] === right[field]);
-}
-
 export async function writePresentationCache(
   storePath,
   { savedAt, store, rows, fingerprint },
@@ -60,43 +54,4 @@ export async function writePresentationCache(
   };
   await atomicWriteJson(presentationCachePath(storePath), value);
   return value;
-}
-
-function validCache(value) {
-  return Boolean(
-    isPlainObject(value)
-      && value.version === CACHE_VERSION
-      && isPlainObject(value.config)
-      && Array.isArray(value.rows)
-      && isPlainObject(value.scan)
-      && (value.lastScanAt === null || typeof value.lastScanAt === "string")
-      && (value.lastCompletedScanAt === null || typeof value.lastCompletedScanAt === "string")
-      && Number.isInteger(value.generation)
-      && value.generation >= 0
-      && validFingerprint(value.storeFingerprint),
-  );
-}
-
-/**
- * Returns the cached presentation data only when it was derived from the exact
- * committed store revision that is visible now. A missing, legacy (un-
- * fingerprinted), corrupt, mismatched, or concurrently replaced cache falls
- * back to the full store so prepare never invents or serves old data.
- */
-export async function readPresentationCache(storePath) {
-  try {
-    const before = await storeRevisionFingerprint(storePath);
-    if (!before) return null;
-    const text = await readFile(presentationCachePath(storePath), "utf8");
-    const after = await storeRevisionFingerprint(storePath);
-    // A commit that landed while the cache was being read makes the cache
-    // ambiguous; use the committed store instead of guessing.
-    if (!sameFingerprint(before, after)) return null;
-    const value = JSON.parse(text);
-    if (!validCache(value)) return null;
-    if (!sameFingerprint(value.storeFingerprint, after)) return null;
-    return value;
-  } catch {
-    return null;
-  }
 }

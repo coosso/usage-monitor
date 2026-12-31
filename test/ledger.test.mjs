@@ -7,8 +7,6 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as zlib from "node:zlib";
 import {
-  THIS_COMPUTER,
-  deriveDashboard,
   formatLatencyMs,
   formatTps,
   leaderboard,
@@ -23,7 +21,7 @@ import { bridgeCcSwitchLogs, migrateCcSwitchRollupsOnce } from "../engine/ledger
 import { refreshLocalLedger } from "../engine/ledger/refresh.mjs";
 import { ingestNativeLogs } from "../engine/ledger/native-ingest.mjs";
 import { loadPricingIndex, providerOf } from "../engine/ledger/pricing.mjs";
-import { rowsFromLedger, snapshotFromLedger } from "../engine/ledger/query.mjs";
+import { rowsFromLedger } from "../engine/ledger/query.mjs";
 import { createEventWriter, ensureLocalMachine, openLedger } from "../engine/ledger/schema.mjs";
 import { readSyncConfig, runLedgerSync } from "../engine/ledger/sync.mjs";
 import { createFolderTransport } from "../engine/ledger/transport.mjs";
@@ -395,19 +393,14 @@ describe("standalone usage ledger", () => {
         else process.env.TZ = savedTz;
       }
 
-      const snap = snapshotFromLedger(dbA, { config: {} });
-      const dashAll = deriveDashboard(snap, { today: "2026-12-05", period: "all" });
-      const dashLocal = deriveDashboard(snap, { today: "2026-12-05", period: "all", filters: { machine: THIS_COMPUTER } });
-      const dashWin = deriveDashboard(snap, { today: "2026-12-05", period: "all", filters: { machine: "Win-Rig" } });
-      assert.equal(dashAll.lifetime.total, 4500);
-      assert.equal(dashLocal.lifetime.total, 1500);
-      assert.equal(dashWin.lifetime.total, 3000);
-      assert.equal(dashAll.lifetime.cost, 4.0);
-
       dbA.close();
 
       const { rows } = await runJob("view", {}, { home, dataDir });
-      assert.equal(rows.reduce((sum, row) => sum + row.tokens.total, 0), 4500);
+      const totalOf = (some) => some.reduce((sum, row) => sum + row.tokens.total, 0);
+      assert.equal(totalOf(rows), 4500);
+      assert.equal(totalOf(rows.filter((row) => !row.machine)), 1500);
+      assert.equal(totalOf(rows.filter((row) => row.machine === "Win-Rig")), 3000);
+      assert.equal(rows.reduce((sum, row) => sum + row.cost, 0), 4);
       assert.equal(providerOf("qwen3-coder", "pi"), "qwen");
       assert.equal(providerOf("kimi-k2", "pi"), "moonshot");
 

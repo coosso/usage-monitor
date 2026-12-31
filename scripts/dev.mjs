@@ -11,6 +11,9 @@ import { demoHome } from "./demo-data.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.env.PORT) || 4317;
+// The app's own rules for its pages, so that what they forbid shows here too.
+const { app: { security } } = JSON.parse(await readFile(path.join(root, "src-tauri/tauri.conf.json"), "utf8"));
+const POLICY = security.csp.replace(/connect-src [^;]*/, "connect-src 'self'");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
 
 const home = process.argv.includes("--real") ? null : await demoHome();
@@ -43,6 +46,7 @@ createServer(async (request, response) => {
   try {
     response.setHeader("content-type", TYPES[path.extname(file)] ?? "application/octet-stream");
     response.setHeader("cache-control", "no-store");
+    response.setHeader("content-security-policy", POLICY);
     return response.end(await readFile(file));
   } catch {
     return response.writeHead(404).end();

@@ -254,19 +254,3 @@ export function rowsFromLedger(db) {
 
   return [...rows.values()].filter((r) => r.tokens.total > 0 || r.messages > 0 || r.cost > 0);
 }
-
-/** Builds a complete snapshot object from ledger.db ready for mergeSnapshots / deriveDashboard. */
-export function snapshotFromLedger(db, baseSnapshot = {}, { touchTimestamps = false } = {}) {
-  const rows = rowsFromLedger(db);
-  const nowIso = touchTimestamps ? new Date().toISOString() : (baseSnapshot?.generatedAt ?? new Date().toISOString());
-  return {
-    ...baseSnapshot,
-    version: 1,
-    generatedAt: nowIso,
-    lastScanAt: nowIso,
-    lastCompletedScanAt: nowIso,
-    savedAt: nowIso,
-    rows,
-    dataSource: "ledger",
-  };
-}

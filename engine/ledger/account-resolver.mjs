@@ -11,23 +11,6 @@ export function cleanEmail(raw) {
   return EMAIL_RE.test(s) ? s : "";
 }
 
-export function shortAccountLabel(accountId) {
-  const s = String(accountId ?? "").trim();
-  const colon = s.indexOf(":");
-  if (colon < 0) return "";
-  const ident = s.slice(colon + 1);
-  const at = ident.indexOf("@");
-  return at > 0 ? ident.slice(0, at) : ident;
-}
-
-export function accountEmailOf(accountId) {
-  const s = String(accountId ?? "").trim();
-  const colon = s.indexOf(":");
-  if (colon < 0) return "";
-  const ident = s.slice(colon + 1);
-  return EMAIL_RE.test(ident) ? ident : "";
-}
-
 async function loadClaudeAccountMap(home) {
   const uuidToEmail = new Map();
   let currentEmail = "";
