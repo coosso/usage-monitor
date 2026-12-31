@@ -19,7 +19,7 @@
 
 ## 安装
 
-从构建产物里取安装包，或自己构建（见下）。安装包没有签名：
+到 [Releases](https://github.com/coosso/usage-monitor/releases/latest) 下载安装包：macOS 需要 13.5 或更新的系统和 Apple 芯片，Windows 需要 64 位。也可以自己构建（见下）。安装包没有签名：
 
 - **macOS：** 第一次打开会被拦下，到“系统设置 → 隐私与安全性”里点“仍要打开”。
 - **Windows：** SmartScreen 提示时选“更多信息 → 仍要运行”。如果开启了智能应用控制，未签名的应用无法运行。
@@ -46,6 +46,8 @@ npm run build     # 生成安装包，在 src-tauri/target/release/bundle/
 在 macOS 上，`npm run build` 会请求控制“访达”来排版磁盘映像。用 `CI=true npm run build` 可以跳过。
 
 设计说明见 [docs/design.md](docs/design.md)。推送到 GitHub 后，Actions 会在两个系统上测试并生成安装包。
+
+发布新版本：把 `package.json` 和 `src-tauri/Cargo.toml` 里的版本号改好并推送，再推送同号的标签（如 `v0.1.0`）。测试和打包都通过后，会自动建好 Release。
 
 ## 许可
 
