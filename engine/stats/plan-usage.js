@@ -1742,10 +1742,14 @@ function poolCycleStats(poolEvents, windows7dAll) {
   }
   let peakTokens = 0;
   let peakNonCacheTokens = 0;
+  const planPeaks = {};
   let sinceMs = null;
   for (const w of windows7dAll) {
     peakTokens = Math.max(peakTokens, w.actual?.tokens ?? 0);
     peakNonCacheTokens = Math.max(peakNonCacheTokens, w.actual?.nonCacheTokens ?? 0);
+    const peak = (planPeaks[w.plan ?? ""] ??= { tokens: 0, nonCacheTokens: 0 });
+    peak.tokens = Math.max(peak.tokens, w.actual?.tokens ?? 0);
+    peak.nonCacheTokens = Math.max(peak.nonCacheTokens, w.actual?.nonCacheTokens ?? 0);
     if (Number.isFinite(w.startMs) && (sinceMs == null || w.startMs < sinceMs)) sinceMs = w.startMs;
   }
   return {
@@ -1754,6 +1758,7 @@ function poolCycleStats(poolEvents, windows7dAll) {
     nonCacheTokens,
     peakTokens,
     peakNonCacheTokens,
+    planPeaks,
     sinceMs,
   };
 }

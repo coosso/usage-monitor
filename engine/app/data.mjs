@@ -15,7 +15,7 @@ import { planAccounts } from "./plans.mjs";
 import { apiKeys, loadQuotas } from "./quota.mjs";
 import { loadConfig, loadPrefs } from "./settings.mjs";
 
-const VIEW_VERSION = 2;
+const VIEW_VERSION = 3;
 // A plan's current windows move on with time.
 const PLANS_FOR_MS = 5 * 60_000;
 

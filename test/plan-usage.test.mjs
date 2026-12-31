@@ -778,6 +778,7 @@ test("cycleStats covers every 7d cycle: all-time tokens, cycle count and the bus
   assert.equal(st.nonCacheTokens, 17 * 3_000);
   assert.equal(st.peakTokens, 10 * 13_000, "peak comes from all cycles, not the visible slice");
   assert.equal(st.peakNonCacheTokens, 10 * 3_000);
+  assert.deepEqual(st.planPeaks, { "": { tokens: 10 * 13_000, nonCacheTokens: 10 * 3_000 } });
   assert.equal(pool.windows7d.length, 1);
   assert.ok(st.sinceMs <= now - 16 * day);
 });

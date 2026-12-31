@@ -192,7 +192,7 @@ function planCards(account) {
     card({
       title: t("plans"), sub: t("weeksHint"),
       side: h("div", { class: "keys" },
-        h("span", null, dot(accentOf(account)), t("weekUsed")), h("span", null, h("i", { class: "dot estimate" }), t("ifFull")),
+        h("span", null, dot(accentOf(account)), t("weekUsed")), h("span", { tip: t("ifFullTip") }, h("i", { class: "dot estimate" }), t("ifFull")),
         reference && h("span", { tip: t("referenceTip") }, h("i", { class: "dash" }), `${t("reference")} ${compact(reference)}`),
         h("span", { class: "dim", tip: t("samplesTip") }, t("samples", { n: account.samples }))),
     }, chart),

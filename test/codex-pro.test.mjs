@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { planAccounts } from "../engine/app/plans.mjs";
 import { ingestNativeLogs } from "../engine/ledger/native-ingest.mjs";
 import { recordLiveLimitReport } from "../engine/ledger/quota-store.mjs";
 import { openLedger } from "../engine/ledger/schema.mjs";
@@ -192,6 +193,17 @@ test("a plan's early weeks are read together until one gets far enough", () => {
   assert.deepEqual(later.windows7d.map((w) => inCalls(w.estimatedFull)), [100, 100, 10, 10]);
   assert.deepEqual(later.windows7d.map((w) => inCalls(w.planFull)), [100, 100, 10, 10]);
   assert.ok(later.windows7d.every((w) => !w.estimatedFull.rough));
+});
+
+test("no drawn estimate is above the fullest week on the same plan, also when that week is too old to be drawn", () => {
+  const drawn = (weeks, options) => planAccounts(derivePlanUsage({ ...history(...weeks), ...options })).find((a) => a.id === ACCOUNT).windows7d;
+  const weeks = [...PLUS_WEEKS, { plan: "prolite", calls: 40, percent: 40 }, { plan: "prolite", calls: 3, percent: 1 }];
+  assert.deepEqual(drawn(weeks).map((w) => inCalls(w.estimatedFull)), [40, 40, 9, 9], "worked out as 100 and 10");
+  assert.deepEqual(drawn(weeks).map((w) => inCalls(w.planFull)), [40, 40, 9, 9]);
+  assert.deepEqual(drawn(weeks, { max7dWindows: 1 }).map((w) => inCalls(w.estimatedFull)), [40]);
+
+  const roomy = [{ plan: "plus", calls: 12, percent: 100 }, ...PLUS_WEEKS];
+  assert.ok(drawn(roomy).slice(0, 2).every((w) => inCalls(w.estimatedFull) < 12), "an estimate below it stays as it is");
 });
 
 test("a week with no plan on record is on the plan around it", () => {
