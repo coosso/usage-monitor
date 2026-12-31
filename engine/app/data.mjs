@@ -15,7 +15,7 @@ import { planAccounts } from "./plans.mjs";
 import { apiKeys, loadQuotas } from "./quota.mjs";
 import { loadConfig, loadPrefs } from "./settings.mjs";
 
-const VIEW_VERSION = 1;
+const VIEW_VERSION = 2;
 // A plan's current windows move on with time.
 const PLANS_FOR_MS = 5 * 60_000;
 
@@ -122,14 +122,17 @@ export async function view(ctx, db, { known = null } = {}) {
   return next;
 }
 
-/** Today's use, straight from the ledger. */
-export function todayOf(db, { includeCache = true } = {}) {
+/** Use straight from the ledger: today's, and of all time. */
+export function totalsOf(db, { includeCache = true } = {}) {
   const cached = includeCache ? " + cache_read_tokens + cache_write_tokens" : "";
   const sum = (table, requests, where, value) => db.prepare(`
     SELECT TOTAL(input_tokens + output_tokens${cached}) AS tokens, TOTAL(cost_usd) AS cost, ${requests} AS requests
     FROM ${table} WHERE ${where} AND machine_id NOT IN (SELECT machine_id FROM machines WHERE hidden)
   `).get(value);
-  const events = sum("usage_events", "COUNT(*)", "ts_ms >= ?", startOfZonedDayMs(Date.now()));
-  const totals = sum("usage_rollups", "TOTAL(request_count)", "date = ?", todayKey());
-  return Object.fromEntries(["tokens", "cost", "requests"].map((key) => [key, events[key] + totals[key]]));
+  const since = (ms, day) => {
+    const events = sum("usage_events", "COUNT(*)", "ts_ms >= ?", ms);
+    const imported = sum("usage_rollups", "TOTAL(request_count)", "date >= ?", day);
+    return Object.fromEntries(["tokens", "cost", "requests"].map((key) => [key, events[key] + imported[key]]));
+  };
+  return { today: since(startOfZonedDayMs(Date.now()), todayKey()), all: since(1, "") };
 }

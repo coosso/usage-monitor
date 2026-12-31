@@ -307,15 +307,47 @@ describe("quotas", () => {
     assert.equal(quotaCards(states, now, { hidden: ["claude", "codex", "agy"] }).length, 0);
   });
 
-  it("puts the tightest quota in the tray, as the part left or used", async (t) => {
+  it("puts the use of today and of all time in the tray, or the figure that was chosen", async (t) => {
     const prefs = loadPrefs(contextOf({ home: folder(t, "tray") }));
     const now = Math.floor(Date.now() / 1000);
     const report = { status: "ok", observedAt: now, plan: "max", windows: [{ id: "session", long: "5-hour", percent: 16, resetsAt: now + 60, durationSec: 18000 }, { id: "weekly_all", long: "Weekly", percent: 30, resetsAt: now + 60, durationSec: 604800 }] };
-    const input = { quotas: { claude: { report, lastGood: report, installed: true } }, today: { tokens: 1_500_000, cost: 2.5, requests: 7 } };
-    assert.equal(trayOf({ ...input, prefs, lang: "en" }).title, "70%");
-    assert.equal(trayOf({ ...input, prefs: { ...prefs, quotaLeft: false }, lang: "en" }).title, "30%");
+    const input = { quotas: { claude: { report, lastGood: report, installed: true } }, totals: { today: { tokens: 1_500_000, cost: 2.5, requests: 7 }, all: { tokens: 3_200_000_000 } } };
+    assert.equal(trayOf({ ...input, prefs, lang: "zh" }).title, "150万 / 32亿");
+    assert.equal(trayOf({ ...input, prefs: { ...prefs, tray: "quota" }, lang: "en" }).title, "70%");
+    assert.equal(trayOf({ ...input, prefs: { ...prefs, tray: "quota", quotaLeft: false }, lang: "en" }).title, "30%");
+    assert.equal(trayOf({ ...input, prefs: { ...prefs, tray: "none" }, lang: "en" }).title, "");
     assert.equal(trayOf({ ...input, prefs: { ...prefs, tray: "tokens" }, lang: "zh" }).title, "150万");
     assert.match(trayOf({ ...input, prefs, lang: "zh" }).tooltip, /Claude: 5 小时 84% · 每周 70%\n今天: 150万 Token · \$2\.50 · 7 次请求/);
-    assert.equal(trayOf({ quotas: {}, prefs, today: { tokens: 0, cost: 0, requests: 0 }, lang: "en" }).title, "");
+    const none = { tokens: 0, cost: 0, requests: 0 };
+    assert.equal(trayOf({ quotas: {}, prefs: { ...prefs, tray: "quota" }, totals: { today: none, all: none }, lang: "en" }).title, "");
+  });
+
+  it("knows the tray's words before the first heartbeat, from what is in the ledger", async (t) => {
+    const mac = computer(t, "Mac", 2_000_000);
+    const db = openLedger(path.join(mac.dataDir, "ledger.db"));
+    const { machineId } = ensureLocalMachine(db, {});
+    createEventWriter(db).upsert({
+      eventId: "claude:now", machineId, tsMs: Date.now(), harness: "claude", provider: "anthropic", model: "claude-opus-5",
+      sessionId: "s", project: "/Users/demo/orbit", inputTokens: 1_000_000, outputTokens: 0, source: "native",
+    });
+    db.close();
+    const { tray } = await mac.run("tray", { system: "en-US" });
+    assert.equal(tray.title, "1M / 3M");
+    assert.equal(tray.menu.quit, "Quit Usage Monitor");
+  });
+
+  it("starts from what was chosen in Herdr, once", async (t) => {
+    const herdr = folder(t, "herdr");
+    const ctx = contextOf({ home: herdr, dataDir: path.join(herdr, "data/usage-monitor") });
+    mkdirSync(ctx.dataDir, { recursive: true });
+    writeFileSync(path.join(herdr, "shared.json"), JSON.stringify({
+      "usage-monitor.prefs": { language: "zh", showRemaining: false, panelHidden: ["agy"], hiddenWindows: ["claude:session"], shownWindows: ["codex:x"], statsPeriod: "all", statsMetric: "cost" },
+      "usage-monitor.apiAccounts": { entries: { x: { name: "Mine" } } },
+    }));
+    const first = loadPrefs(ctx);
+    assert.deepEqual([first.language, first.quotaLeft, first.hiddenQuotas, first.shownQuotas, first.panelPeriod, first.panelMetric], ["zh", false, ["agy", "claude:session"], ["codex:x"], "all", "cost"]);
+    assert.equal(first.apiAccounts.entries.x.name, "Mine");
+    writeFileSync(path.join(ctx.dataDir, "app.json"), JSON.stringify({ ...first, language: "en" }));
+    assert.equal(loadPrefs(ctx).language, "en");
   });
 });

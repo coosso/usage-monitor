@@ -39,6 +39,8 @@ export function planAccounts(planUsage) {
       severalPlans: new Set(pool.windows7d.map((w) => w.plan)).size > 1,
       poolId: account.defaultPool,
       samples: pool.calibration?.["7d"]?.sampleCount ?? 0,
+      // Over every week on record, also those too old to be drawn.
+      life: pick(pool.cycleStats, ["sinceMs", "tokens", "nonCacheTokens", "peakTokens", "peakNonCacheTokens"]),
       windows7d: pool.windows7d.map(cycleOf),
       summaryViews: { peakFull: cycleOf(peakFull), avgActual: cycleOf(avgActual) },
     };

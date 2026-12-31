@@ -9,9 +9,9 @@ import { rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { contextOf, widenPath, withLedger } from "./app/context.mjs";
-import { cachedView, lastSyncMs, publicSync, record, todayOf, view } from "./app/data.mjs";
+import { cachedView, record, totalsOf, view } from "./app/data.mjs";
 import { exportReport } from "./app/export.mjs";
-import { apiKeys, forgetQuota, refreshQuotas } from "./app/quota.mjs";
+import { apiKeys, forgetQuota, loadQuotas, refreshQuotas } from "./app/quota.mjs";
 import { loadConfig, loadPrefs, saveConfig, savePrefs } from "./app/settings.mjs";
 import { checkSync, saveSync, share, sync } from "./app/sync.mjs";
 import { trayOf } from "./app/tray.mjs";
@@ -19,7 +19,7 @@ import { keyFile, prepareProviderKeys } from "./helpers/account-balances.mjs";
 import { addAccountViaLogin, importCurrentAccount, listAccounts, removeAccount, switchAccount } from "./helpers/agy-accounts.mjs";
 import { loadCurrentAccountResolver } from "./ledger/account-resolver.mjs";
 import { createQuotaWriter, ensureLocalMachine } from "./ledger/schema.mjs";
-import { readSyncConfig, syncManualQuotaMarks } from "./ledger/sync.mjs";
+import { syncManualQuotaMarks } from "./ledger/sync.mjs";
 import { applyTimeZone, isTimeZoneSetting, writeTimeZoneSetting } from "./ledger/time-zone.mjs";
 import { PROVIDERS } from "./limits/providers/index.js";
 import { removeApiAccount, saveApiAccount } from "./limits/lib/api-accounts.js";
@@ -29,16 +29,21 @@ const SYNC_EVERY_MS = 5 * 60_000;
 
 const languageOf = (prefs, system) => (prefs.language !== "auto" ? prefs.language : /^zh/i.test(system ?? "") ? "zh" : "en");
 
+/** What the tray shows of what is known already: at once, for when the app starts. */
+async function tray(ctx, { system = "" } = {}) {
+  const [config, prefs] = [await loadConfig(ctx), loadPrefs(ctx)];
+  const totals = await withLedger(ctx, (db) => totalsOf(db, config));
+  return { tray: trayOf({ quotas: loadQuotas(ctx), prefs, totals, lang: languageOf(prefs, system) }) };
+}
+
 /**
  * The app's heartbeat: records new use, reads the quotas that can have moved,
  * syncs when it is time, and says what the tray shows. `force` does it all now.
  */
 async function tick(ctx, { force = false, open = false, system = "" } = {}) {
-  const [config, prefs] = [await loadConfig(ctx), loadPrefs(ctx)];
-  let quotas;
   await withLedger(ctx, async (db) => {
     await record(ctx, db);
-    quotas = (await refreshQuotas(ctx, db, { force, open })).states;
+    await refreshQuotas(ctx, db, { force, open });
   });
   let syncError = null;
   try {
@@ -46,14 +51,7 @@ async function tick(ctx, { force = false, open = false, system = "" } = {}) {
   } catch (error) {
     syncError = reasonOf(error);
   }
-  return withLedger(ctx, async (db) => {
-    const today = todayOf(db, config);
-    return {
-      today, quotas, syncError,
-      sync: publicSync(await readSyncConfig(ctx), lastSyncMs(db)),
-      tray: trayOf({ quotas, prefs, today, lang: languageOf(prefs, system) }),
-    };
-  });
+  return { syncError, ...await tray(ctx, { system }) };
 }
 
 const CONFIG_FIELDS = ["weekStartsOn", "includeCache", "palette", "refreshSeconds"];
@@ -134,6 +132,7 @@ async function agy(ctx, { action = "list", accountId } = {}) {
 }
 
 const JOBS = {
+  tray,
   tick,
   view: (ctx, options) => withLedger(ctx, (db) => view(ctx, db, options)),
   "cached-view": cachedView,

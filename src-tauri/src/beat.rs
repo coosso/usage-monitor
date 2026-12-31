@@ -18,6 +18,10 @@ pub fn start(app: &AppHandle) {
     app.manage(Running::default());
     let app = app.clone();
     thread::spawn(move || {
+        // What is known already, while the first one takes its time.
+        if let Ok(text) = engine::run(&app, "tray", &with_system(json!({}))) {
+            show(&app, &text);
+        }
         loop {
             if let Err(error) = run(&app, json!({}), None) {
                 eprintln!("heartbeat: {error}");
@@ -34,20 +38,34 @@ pub fn soon(app: &AppHandle, force: bool) {
 }
 
 /// Runs one and tells every window but the one that asked. Blocks.
-pub fn run(app: &AppHandle, mut options: Value, asked_by: Option<&str>) -> Result<String, String> {
-    options["system"] = sys_locale::get_locale().unwrap_or_default().into();
+pub fn run(app: &AppHandle, options: Value, asked_by: Option<&str>) -> Result<String, String> {
     let text = {
         let running = app.state::<Running>();
         let _one = running.0.lock().unwrap_or_else(|held| held.into_inner());
-        engine::run(app, "tick", &options)?
+        engine::run(app, "tick", &with_system(options))?
     };
-    let answer: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-    if answer["ok"] == true {
-        tray::show(app, &answer["tray"]);
+    if show(app, &text) {
         let _ = app.emit_filter("ticked", &text, |target| match target {
             EventTarget::WebviewWindow { label } => Some(label.as_str()) != asked_by,
             _ => true,
         });
     }
     Ok(text)
+}
+
+/// The words of the tray are in the system's language unless the settings say otherwise.
+fn with_system(mut options: Value) -> Value {
+    options["system"] = sys_locale::get_locale().unwrap_or_default().into();
+    options
+}
+
+/// Puts the words of an answer in the tray; false when there are none.
+fn show(app: &AppHandle, text: &str) -> bool {
+    match serde_json::from_str::<Value>(text) {
+        Ok(answer) if answer["ok"] == true => {
+            tray::show(app, &answer["tray"]);
+            true
+        }
+        _ => false,
+    }
 }

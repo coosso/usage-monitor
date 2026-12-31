@@ -31,7 +31,7 @@ export function meter(m) {
     h("span", { class: "cut dim" }, name),
     h("span", { class: `bar ${m.level}`, role: "meter", "aria-label": name, "aria-valuenow": shown(m.used), "aria-valuemin": "0", "aria-valuemax": "100" },
       h("i", { style: { width: `${left ? 100 - m.used : m.used}%` } }), time != null && h("em", { style: { left: `${time * 100}%` } })),
-    h("b", null, `${shown(m.used)}%`),
+    h("b", { class: m.level }, `${shown(m.used)}%`),
     h("span", { class: "small dim", tip: m.resetsAtMs && `${t("resetsIn", { time: until(m.resetsAtMs) })}\n${stamp(m.resetsAtMs)}` }, m.resetsAtMs ? until(m.resetsAtMs) : ""));
 }
 

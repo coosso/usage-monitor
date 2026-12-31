@@ -120,7 +120,7 @@ describe("words", () => {
     const all = sources.filter(([f]) => f !== "words.js").map(([, s]) => s).join("\n") + readFileSync(new URL("../engine/app/sync.mjs", import.meta.url), "utf8") + readFileSync(new URL("../engine/worker.mjs", import.meta.url), "utf8");
     for (const [, key] of all.matchAll(/\bt\("(\w+)"/g)) assert.ok(WORDS.en[key], key);
     const named = new Set([...all.matchAll(/["'`](\w+)["'`]/g)].map((m) => m[1]));
-    const made = /^(all(agent|model|project|device|provider)|tray(quota|tokens|cost|none))$/; // put together from parts
+    const made = /^(all(agent|model|project|device|provider)|tray(usage|quota|tokens|cost|none))$/; // put together from parts
     assert.deepEqual(Object.keys(WORDS.en).filter((key) => !named.has(key) && !made.test(key) && !new RegExp(`\\b${key}:`).test(all)), []);
   });
 });

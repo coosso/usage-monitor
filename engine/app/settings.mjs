@@ -53,7 +53,9 @@ export async function saveConfig(ctx, raw) {
 
 const LANGUAGES = ["auto", "en", "zh"];
 const THEMES = ["auto", "light", "dark"];
-export const TRAY_FIGURES = ["quota", "tokens", "cost", "none"];
+const TRAY_FIGURES = ["usage", "quota", "tokens", "cost", "none"];
+const PANEL_PERIODS = ["all", "month", "week", "day"];
+const PANEL_METRICS = ["tokens", "requests", "cost"];
 
 const list = (value) => (Array.isArray(value) ? value.filter((v) => typeof v === "string") : []);
 
@@ -61,7 +63,10 @@ function normalizePrefs(raw) {
   return {
     language: LANGUAGES.includes(raw?.language) ? raw.language : "auto",
     theme: THEMES.includes(raw?.theme) ? raw.theme : "auto",
-    tray: TRAY_FIGURES.includes(raw?.tray) ? raw.tray : "quota",
+    tray: TRAY_FIGURES.includes(raw?.tray) ? raw.tray : "usage",
+    // What the panel's statistics show.
+    panelPeriod: PANEL_PERIODS.includes(raw?.panelPeriod) ? raw.panelPeriod : "day",
+    panelMetric: PANEL_METRICS.includes(raw?.panelMetric) ? raw.panelMetric : "tokens",
     // Quotas as the part left or the part used.
     quotaLeft: raw?.quotaLeft !== false,
     hiddenQuotas: list(raw?.hiddenQuotas),
@@ -72,26 +77,33 @@ function normalizePrefs(raw) {
 
 const prefsFile = (ctx) => path.join(ctx.dataDir, "app.json");
 
-/** Names given to API accounts in Herdr, whose keys are in the same folder. */
-function herdrApiAccounts(ctx) {
+/**
+ * What was chosen in Herdr's Usage Monitor on this computer, to start from.
+ * The keys of its API accounts are in the same folder; here are their names.
+ */
+function herdrPrefs(ctx) {
+  let shared;
   try {
-    const { entries } = JSON.parse(readFileSync(path.resolve(ctx.dataDir, "../../shared.json"), "utf8"))["usage-monitor.apiAccounts"];
-    return { entries };
+    shared = JSON.parse(readFileSync(path.resolve(ctx.dataDir, "../../shared.json"), "utf8"));
   } catch {
-    return null;
+    return null; // no Herdr
   }
+  const { language, showRemaining, panelHidden, hiddenWindows, shownWindows, statsPeriod, statsMetric } = shared["usage-monitor.prefs"] ?? {};
+  return {
+    language, quotaLeft: showRemaining, panelPeriod: statsPeriod, panelMetric: statsMetric,
+    hiddenQuotas: [...list(panelHidden), ...list(hiddenWindows)], shownQuotas: shownWindows,
+    apiAccounts: shared["usage-monitor.apiAccounts"],
+  };
 }
 
 export function loadPrefs(ctx) {
-  let raw = null;
+  let raw;
   try {
     raw = JSON.parse(readFileSync(prefsFile(ctx), "utf8"));
   } catch {
-    // The app's first run.
+    raw = herdrPrefs(ctx); // the app's first run
   }
-  const prefs = normalizePrefs(raw);
-  prefs.apiAccounts ??= herdrApiAccounts(ctx);
-  return prefs;
+  return normalizePrefs(raw);
 }
 
 export async function savePrefs(ctx, patch) {

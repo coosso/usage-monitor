@@ -265,7 +265,7 @@ const PAGES = {
     };
   },
 
-  models(scope) {
+  models(scope, { limit }) {
     const { rows, previous, metric, includeCache } = scope;
     const { entries, timing, totalSessions } = leaderboard(rows, previous, { metric, includeCache, limit: 0 });
     const byModel = new Map();
@@ -277,7 +277,7 @@ const PAGES = {
     }
     return {
       timing, totalSessions,
-      series: stackOf(rows, { ...scope, keyOf: KEY_OF.model }),
+      series: stackOf(rows, { ...scope, keyOf: KEY_OF.model, limit }),
       models: entries.map((entry) => {
         const { input, output, cacheRead, cacheWrite } = summarize(byModel.get(entry.name) ?? []);
         return {

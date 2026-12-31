@@ -19,7 +19,7 @@ const save = (key, change) => run(key, async () => {
   await app.job("save-settings", change);
   await app.reload({ tray: Boolean(change.prefs) });
 });
-const savePrefs = (prefs) => {
+export const savePrefs = (prefs) => {
   Object.assign(app.data.prefs, prefs); // shown at once
   if (prefs.language) setLanguage(prefs.language);
   app.applyTheme();
@@ -45,15 +45,21 @@ function general() {
   return card({ title: t("general") },
     item(t("language"), null, pick(t("language"), prefs.language, [["auto", t("system")], ["en", "English"], ["zh", "中文"]], (language) => savePrefs({ language }))),
     item(t("theme"), null, segmented(t("theme"), prefs.theme, [["auto", t("system")], ["light", t("light")], ["dark", t("dark")]], (theme) => savePrefs({ theme }))),
-    item(t("tray"), t("trayDesc"), pick(t("tray"), prefs.tray, ["quota", "tokens", "cost", "none"].map((id) => [id, t(`tray${id}`)]), (tray) => savePrefs({ tray }))),
+    item(t("tray"), t("trayDesc"), pick(t("tray"), prefs.tray, ["usage", "quota", "tokens", "cost", "none"].map((id) => [id, t(`tray${id}`)]), (tray) => savePrefs({ tray }))),
     shell.autostart != null && item(t("autostart"), null, toggle(t("autostart"), shell.autostart, (on) => run("autostart", async () => { shell.autostart = await app.shellCall("set_autostart", { on }); }))));
 }
 
 // ---- Quotas ----
 
+const flip = (list, key) => (list.includes(key) ? list.filter((k) => k !== key) : [...list, key]);
+/** Whether an account's quotas are shown at all. */
+function shownSwitch(id, name) {
+  const { hiddenQuotas } = app.data.prefs;
+  return toggle(name, !hiddenQuotas.includes(id), () => savePrefs({ hiddenQuotas: flip(hiddenQuotas, id) }));
+}
+
 function quotas() {
   const { prefs, quotas: states } = app.data;
-  const flip = (list, key) => (list.includes(key) ? list.filter((k) => k !== key) : [...list, key]);
   const agents = PROVIDERS.filter((p) => !p.quotaGroup && states[p.id]?.lastGood);
   return card({ title: t("quota") },
     item(t("quotaAs"), null, segmented(t("quotaAs"), String(prefs.quotaLeft), [["true", t("quotaLeft")], ["false", t("quotaUsed")]], (left) => savePrefs({ quotaLeft: left === "true" }))),
@@ -68,7 +74,7 @@ function quotas() {
           const on = prefs[list].includes(key) === Boolean(w.offBarByDefault);
           return h("button", { class: `pill${on ? " on" : ""}`, "aria-pressed": String(on), onclick: () => savePrefs({ [list]: flip(prefs[list], key) }) }, localizeWindowLabel(w.long, app.lang));
         })),
-        toggle(p.name, !off, () => savePrefs({ hiddenQuotas: flip(prefs.hiddenQuotas, p.id) })));
+        shownSwitch(p.id, p.name));
     }));
 }
 
@@ -96,18 +102,21 @@ function apiKeys() {
       k.source === "saved" && [
         button(t("edit"), () => { ui.key = { id: k.id, vendor: k.vendor, name: k.name, key: "" }; app.render(); }),
         button(ui.sure === k.id ? t("confirm") : t("remove"), () => { if (ui.sure === k.id) send({ id: k.id, vendor: k.vendor, remove: true }); else { ui.sure = k.id; app.render(); } }, { kind: "danger" }),
-      ]))),
+      ], shownSwitch(k.id, k.name || k.vendorName)))),
     form?.id === null && editor);
 }
 
+const antigravityDoes = (action, accountId) => run("agy", async () => {
+  app.agy = await app.job("agy", { action, accountId });
+  app.ui.sure = null;
+  if (action !== "import") await app.reload({ force: true });
+});
+export const switchAntigravity = (accountId) => antigravityDoes("switch", accountId);
+
 function antigravity() {
   const { ui, agy } = app;
+  const act = antigravityDoes;
   if (!agy?.accounts || (agy.accounts.length === 0 && !agy.uncollected && !app.data.quotas.agy?.installed)) return null;
-  const act = (action, accountId) => run("agy", async () => {
-    app.agy = await app.job("agy", { action, accountId });
-    ui.sure = null;
-    if (action !== "import") await app.reload({ force: true });
-  });
   const busy = ui.busy.has("agy");
   return card({ title: t("agyAccounts"), sub: t("agyDesc"), side: h("div", { class: "line" }, noteOf("agy", t("agyAdding")), button(t("add"), () => act("add"), { disabled: busy })) },
     agy.uncollected && item(t("agySignedIn", { name: agy.uncollected }), null, button(t("agyImport"), () => act("import"), { disabled: busy })),

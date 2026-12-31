@@ -52,8 +52,18 @@ async fn open_dashboard(app: AppHandle, page: String) {
 #[tauri::command]
 fn hide_panel(app: AppHandle) {
     if let Some(panel) = app.get_webview_window(tray::PANEL) {
-        tray::hide(&panel);
+        tray::close(&panel);
     }
+}
+
+#[tauri::command]
+fn fit_panel(app: AppHandle, height: f64) {
+    tray::fit(&app, height);
+}
+
+#[tauri::command]
+fn quit(app: AppHandle) {
+    app.exit(0);
 }
 
 /// Shows an exported report in the Finder or Explorer.
@@ -67,10 +77,16 @@ fn reveal(app: AppHandle, path: String) -> Result<(), String> {
 
 fn main() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| dashboard::open(app, None)))
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _| {
+            #[cfg(debug_assertions)]
+            if _args.iter().any(|arg| arg == "--panel") {
+                return tray::toggle_at_icon(app);
+            }
+            dashboard::open(app, None);
+        }))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![AT_LOGIN])))
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![job, tick, shell_info, set_autostart, open_dashboard, hide_panel, reveal])
+        .invoke_handler(tauri::generate_handler![job, tick, shell_info, set_autostart, open_dashboard, hide_panel, fit_panel, quit, reveal])
         .setup(|app| {
             let app = app.handle();
             #[cfg(target_os = "macos")]

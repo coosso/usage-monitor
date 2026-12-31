@@ -6,7 +6,7 @@ import { button, card, empty, h, icon, iconButton, pick, segmented, watchTooltip
 import { METRICS, PAGE_FILTERS, PERIODS, derivePage, filterOptions, keptFilters } from "./model.js";
 import { modelsPage } from "./pages/models.js";
 import { overviewPage } from "./pages/overview.js";
-import { panelPage } from "./pages/panel.js";
+import { fitPanel, panelPage } from "./pages/panel.js";
 import { quotaPage } from "./pages/quota.js";
 import { settingsPage, syncStatus } from "./pages/settings.js";
 import { agentsPage, projectsPage } from "./pages/workspace.js";
@@ -147,13 +147,14 @@ app.render = ({ top = false, soft = false } = {}) => {
   const focused = root.contains(active) ? active.getAttribute("aria-label") || active.textContent : null;
   const caret = active?.selectionStart;
   if (!app.data) root.replaceChildren(waiting());
-  else if (isPanel) root.replaceChildren(...panelPage());
+  else if (isPanel) root.replaceChildren(...panelPage().flat(Infinity).filter(Boolean));
   else {
     root.replaceChildren(sidebar(), h("main", null,
       h("header", { "data-tauri-drag-region": true }, h("h1", { "data-tauri-drag-region": true }, t(ui.page)), h("span", { class: "space", "data-tauri-drag-region": true }),
         !report && ui.page !== "settings" && iconButton("refresh", ui.busy.has("refresh") ? t("refreshing") : t("refresh"), app.refresh, { spinning: ui.busy.has("refresh") })),
       toolbar(), h("div", { class: "page" }, [body()].flat(Infinity).filter(Boolean))));
   }
+  if (isPanel && (app.data || app.error)) fitPanel(root);
   hideTip();
   const main = root.querySelector("main");
   if (main) main.scrollTop = top ? 0 : at;
@@ -192,7 +193,6 @@ async function start() {
 
 hideTip = watchTooltips(document.getElementById("tip"));
 setLanguage("auto");
-if (isPanel) ui.period = "day";
 if (report) {
   Object.assign(app.shell, { live: false });
   app.logoUrl = (file) => report.logos[file];
@@ -209,5 +209,12 @@ if (report) {
   start();
   setInterval(beat, 5000);
   setInterval(() => app.data && app.render({ soft: true }), 60000); // "3 min ago" moves on
-  document.addEventListener("visibilitychange", beat);
+  document.addEventListener("visibilitychange", () => {
+    // Each time it opens, the panel starts with the quotas.
+    if (isPanel && document.hidden) {
+      Object.assign(ui, { panelTab: "quota", panelOpen: null });
+      app.render({ top: true });
+    }
+    beat();
+  });
 }

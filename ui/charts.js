@@ -54,18 +54,18 @@ export function axisTop(value, metric) {
   return size * STEPS.find((step) => step * size >= value * 0.9999);
 }
 
-/** A plot with its scale on the left and `below` under it. */
+/** A plot with its scale on the left and `below` under it; `height` in pixels, or a grid row's size. */
 export function framed(plot, { top, metric, height, below }) {
-  return h("div", { class: "frame", style: { gridTemplateRows: `${height}px auto` } },
+  return h("div", { class: "frame", style: { gridTemplateRows: `${typeof height === "number" ? `${height}px` : height} auto` } },
     h("div", { class: "scale tiny dim" }, [top, top / 2, 0].map((value) => h("span", null, axisFigure(value, metric)))),
     h("div", { class: "plot" }, h("i", { class: "rule" }), h("i", { class: "rule half" }), h("i", { class: "rule zero" }), plot),
     below);
 }
 
-/** Up to six dates spread over the steps, the first and last among them. */
-export function ticks({ unit, bars }) {
+/** At most `most` dates spread over the steps, the first and last among them; a week has room for each of its days. */
+export function ticks({ unit, bars }, most = null) {
   const n = bars.length;
-  const shown = n <= 7 && unit !== "week" ? n : Math.min(6, n);
+  const shown = Math.min(n, most ?? (n <= 7 && unit !== "week" ? 7 : 6));
   const at = new Set(Array.from({ length: shown }, (_, i) => (shown === 1 ? 0 : Math.round((i * (n - 1)) / (shown - 1)))));
   return h("div", { class: "ticks tiny dim" }, [...at].map((i) => h("span", {
     class: n > 7 && i === 0 ? "first" : n > 7 && i === n - 1 ? "last" : null, style: { left: `${((i + 0.5) / n) * 100}%` },
@@ -82,13 +82,13 @@ function stepTip(series, field, i, metric) {
 }
 
 /** Bars split into the groups of a field, the largest at the bottom. */
-export function stackedBars(series, { metric, field, height = 190 }) {
+export function stackedBars(series, { metric, field, height = 190, dates }) {
   const top = axisTop(series.top, metric);
   const columns = series.bars.map((bar, i) => h("div", { tip: stepTip(series, field, i, metric) },
     bar.value > 0 && h("div", { style: { height: `${(bar.value / top) * 100}%` } },
       series.items.filter((item) => item.values[i] > 0).reverse()
         .map((item) => h("i", { style: { flexGrow: item.values[i] / bar.value, background: colourOf(field, item.key) } })))));
-  return framed(h("div", { class: "bars" }, columns), { top, metric, height, below: ticks(series) });
+  return framed(h("div", { class: "bars" }, columns), { top, metric, height, below: ticks(series, dates) });
 }
 
 /** A curve through points that eases from one to the next with flat tangents, so it never overshoots. */

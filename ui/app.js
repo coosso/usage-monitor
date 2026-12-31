@@ -11,7 +11,8 @@ import { translator } from "./words.js";
 export const app = {
   ui: {
     page: "overview", period: "month", metric: "tokens", filters: {}, heatMode: "daily", day: null, agent: null, project: null, sort: "value",
-    plan: null, planTab: "current", week: null, all: new Set(), busy: new Set(), note: null,
+    plan: null, planTab: "current", week: null,
+    panelTab: "quota", panelOpen: null, panelDevice: null, all: new Set(), busy: new Set(), note: null,
     sync: null, key: null, sure: null, folders: null, // forms being filled in on the settings page
   },
   data: null,
