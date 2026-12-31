@@ -58,11 +58,11 @@ export function accountBody(c, { all = false, extra = () => [] } = {}) {
 export const balanceRow = (c) => h("div", { class: "balance", tip: t(BALANCE[c.balanceKind] ?? "balance") }, logo(app.logoUrl(c.logo)), h("span", { class: "cut" }, c.name), h("b", null, c.balance));
 
 /** Every account in one card: a column each, and one for the balances. */
-export function quotaCard({ all = false } = {}) {
+function quotaCard() {
   const cards = cardsOf();
   const balances = cards.filter((c) => c.balance);
   return cards.length > 0 && card({}, h("div", { class: "columns" },
-    cards.filter((c) => !c.balance).map((c) => h("div", { class: `quota${c.stale || c.problem ? " stale" : ""}` }, h("div", { class: "quota-head" }, quotaHead(c)), accountBody(c, { all }))),
+    cards.filter((c) => !c.balance).map((c) => h("div", { class: `quota${c.stale || c.problem ? " stale" : ""}` }, h("div", { class: "quota-head" }, quotaHead(c)), accountBody(c, { all: true }))),
     balances.length > 0 && h("div", { class: "quota" }, h("div", { class: "quota-head dim" }, t("balances")), balances.map(balanceRow))));
 }
 
@@ -208,13 +208,13 @@ function planCards(account) {
 
 export function quotaPage() {
   const { plans } = app.data;
-  const accounts = quotaCard({ all: true });
+  const accounts = quotaCard();
   const account = plans.find((p) => p.id === app.ui.plan) ?? plans[0];
   const choose = (id) => { Object.assign(app.ui, { plan: id, week: null, planTab: "current" }); app.render(); };
   const options = plans.map((p) => [p.id, plans.some((o) => o !== p && o.name === p.name) ? `${p.name} · ${p.label}` : p.name]);
   return [
     accounts || (!account && card({}, empty(t("noQuota"), t("noQuotaDesc")))),
-    plans.length > 1 && h("div", { class: "toolbar" }, plans.length <= 4 ? segmented(t("accounts"), account.id, options, choose) : pick(t("accounts"), account.id, options, choose)),
+    plans.length > 1 && h("div", { class: "line" }, plans.length <= 4 ? segmented(t("accounts"), account.id, options, choose) : pick(t("accounts"), account.id, options, choose)),
     account && planCards(account),
   ];
 }

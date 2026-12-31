@@ -1,6 +1,6 @@
 /* Quiet neutrals: layers are told apart by their surface and by space, not by
    lines, and colour is kept for the charts and for what needs a look.
-   Sizes: 11, 12, 13, 15 and 20 px. Distances: 4, 8, 12, 16, 24 px. */
+   Sizes: 11, 12, 13, 15 and 20 px. Distances: 4, 8, 12, 16, 24 px, and 40 between the parts of the page. */
 :root {
   color-scheme: light dark;
   --canvas: light-dark(#f4f4f6, #1a1a1c);
@@ -62,18 +62,24 @@ nav h1 { padding: 0 8px 14px; font-weight: 600; }
 /* The window's own buttons are where the name would be. */
 [data-platform="macos"] nav { padding-top: 52px; }
 [data-platform="macos"] nav h1 { display: none; }
-nav button { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 7px; color: var(--dim); }
+.links { position: relative; display: flex; flex-direction: column; gap: 2px; }
+/* The mark of where the page is slides along with it. */
+.here { position: absolute; left: 0; right: 0; top: 0; height: 32px; border-radius: 7px; background: color-mix(in srgb, var(--ink) 9%, transparent); transition: transform .22s cubic-bezier(.3, .7, .2, 1); }
+nav button { position: relative; display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 7px; color: var(--dim); }
 nav button:hover { color: var(--ink); }
-nav button.on { background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); font-weight: 500; }
+nav button.on { color: var(--ink); font-weight: 500; }
+nav > button.on { background: color-mix(in srgb, var(--ink) 9%, transparent); }
 nav p, .status { padding: 6px 10px; }
 .status { display: flex; align-items: center; gap: 8px; }
 main { flex: 1; min-width: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 0 15px 32px 24px; }
-main > header, .toolbar, .page { max-width: 1240px; margin: 0 auto; }
-main > header { display: flex; align-items: center; gap: 8px; height: 54px; }
-main > header h1 { font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
-.toolbar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 12px; background: var(--canvas); }
-.page .toolbar { position: static; width: 100%; padding: 8px 0 0; }
-.page { container-type: inline-size; display: flex; flex-direction: column; gap: 12px; }
+main h1 { font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.toolbar, .page { max-width: 1240px; margin: 0 auto; }
+.toolbar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 52px; padding: 12px 0; }
+/* What scrolls away under it fades out, the edges of the cards too. */
+.toolbar::before { content: ""; position: absolute; z-index: -1; inset: 0 -4px -12px; background: linear-gradient(var(--canvas) calc(100% - 12px), transparent); pointer-events: none; }
+.page { container-type: inline-size; display: flex; flex-direction: column; gap: 40px; padding-top: 4px; }
+.part { display: flex; flex-direction: column; gap: 12px; }
+.part > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 30px; }
 .waiting { margin: auto; }
 .empty { padding: 40px 16px; text-align: center; }
 .empty p { margin-top: 4px; }
@@ -118,8 +124,6 @@ main > header h1 { font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
 .heads { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; min-width: 0; }
 .card h2 { font-weight: 600; }
 h3 { font-size: 12px; font-weight: 500; color: var(--dim); }
-.grid { display: grid; gap: 12px; }
-.grid.thirds { grid-template-columns: repeat(auto-fit, minmax(238px, 1fr)); }
 .card.flush { padding-bottom: 8px; }
 .keys { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: 12px; }
 .keys > * { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -167,7 +171,6 @@ h3 { font-size: 12px; font-weight: 500; color: var(--dim); }
 .composition { display: flex; flex-direction: column; gap: 8px; }
 .list { display: flex; flex-direction: column; margin: -4px -8px -6px; }
 .list > * { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 6px; }
-.list > button:hover { background: var(--hover); }
 .name { flex: 1; }
 .share { width: 38px; flex: none; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
 .day { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid var(--border); }
@@ -304,7 +307,7 @@ td button.name:hover { text-decoration: underline; }
 .labels { position: relative; }
 .labels > div { position: absolute; left: 0; right: 0; height: 38px; }
 .labels .small { justify-content: space-between; }
-@container (max-width: 760px) { .plan { grid-template-columns: minmax(0, 1fr); } .summaries { flex-direction: row; } }
+@container (max-width: 760px) { .week-names span { overflow: visible; } .week-names span:nth-last-child(even) { visibility: hidden; } .plan { grid-template-columns: minmax(0, 1fr); } .summaries { flex-direction: row; } }
 
 /* Settings */
 .settings { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 720px; margin: 0 auto; }
@@ -335,8 +338,8 @@ input:focus, textarea:focus { border-color: var(--accent); outline: none; }
 [data-platform="macos"].panel body { background: transparent; }
 .panel #app { flex-direction: column; background: var(--canvas); }
 [data-platform="macos"].panel #app { border-radius: 12px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--border); }
-.panel #app > header { flex: none; display: flex; align-items: center; gap: 2px; padding: 12px 12px 10px; }
-.panel #app > header .segmented button { min-width: 62px; text-align: center; }
+.panel #app > header { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 10px; }
+.panel #app > header .segmented button { width: 76px; padding: 0; text-align: center; }
 .panel #app > footer { flex: none; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px 4px; font-size: 11px; color: var(--dim); }
 .panel footer .link { font-size: 11px; gap: 5px; }
 .panel .waiting { margin: auto; }

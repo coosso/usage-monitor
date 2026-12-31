@@ -65,7 +65,7 @@ describe("figures", () => {
 
   it("applies to a page the filters it shows, and only those", () => {
     const filters = { agent: "codex", device: "Laptop", project: "orbit" };
-    assert.deepEqual(page("overview", { filters }).groups.agent.map((g) => [g.key, g.value]), [["codex", 510]]);
+    assert.deepEqual(page("overview", { filters }).devices.map((g) => [g.key, g.value]), [["Laptop", 510]]);
     assert.deepEqual(page("models", { filters }).models.map((m) => [m.name, m.tokens]), [["gpt", 510]]);
     assert.deepEqual(page("agents", { filters: { agent: "codex" } }).list.map((a) => a.id), ["claude", "codex"]);
     assert.deepEqual(model.keptFilters(rows, { agent: "codex", device: "Gone", project: undefined }), { agent: "codex" });

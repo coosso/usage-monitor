@@ -7,7 +7,7 @@ import { METRICS, PAGE_FILTERS, PERIODS, derivePage, filterOptions, keptFilters 
 import { modelsPage } from "./pages/models.js";
 import { overviewPage } from "./pages/overview.js";
 import { fitPanel, panelPage } from "./pages/panel.js";
-import { quotaCard, quotaPage } from "./pages/quota.js";
+import { quotaPage } from "./pages/quota.js";
 import { settingsPage, syncStatus } from "./pages/settings.js";
 import { agentsPage, projectsPage } from "./pages/workspace.js";
 
@@ -16,9 +16,6 @@ const root = document.getElementById("app");
 const isPanel = new URLSearchParams(location.search).get("view") === "panel";
 const report = window.__USAGE_MONITOR_REPORT__; // set in an exported page
 document.documentElement.classList.toggle("panel", isPanel);
-
-const PAGES = { overview: overviewPage, models: modelsPage, agents: agentsPage, projects: projectsPage };
-const NAV = ["overview", "quota", "models", "agents", "projects"];
 
 // ---- Data ----
 
@@ -72,95 +69,220 @@ async function beat() {
   }
 }
 
-// ---- Frame ----
+// ---- The dashboard: its parts one below the other, and the settings on a page of their own ----
+
+const PARTS = { overview: overviewPage, quota: quotaPage, models: modelsPage, agents: agentsPage, projects: projectsPage };
+/** The parts there are; without any usage most would have nothing to say. */
+const partsNow = () => (app.data.rows.length ? Object.keys(PARTS) : ["overview", "quota"]);
 
 app.applyTheme = () => {
   const theme = report?.theme ?? app.data?.prefs.theme ?? "auto";
   document.documentElement.style.colorScheme = theme === "auto" ? "light dark" : theme;
 };
 
-const go = (page) => { ui.page = page; ui.note = null; app.render({ top: true }); };
+const derived = new Map();
+/** What a part draws, worked out again only when something it depends on changed. */
+function viewOf(page) {
+  const own = { overview: [ui.heatMode, ui.day], agents: [ui.agent], projects: [ui.project] }[page];
+  const of = JSON.stringify([app.data.stamp, today(), ui.period, ui.metric, PAGE_FILTERS[page].map((f) => ui.filters[f]), own]);
+  if (derived.get(page)?.of !== of) derived.set(page, { of, view: derivePage(app.data, { ...ui, page }, today()) });
+  return derived.get(page).view;
+}
 
-function sidebar() {
-  const status = report ? null : syncStatus();
-  const link = (page) => h("button", { class: ui.page === page ? "on" : null, "aria-current": ui.page === page ? "page" : null, onclick: () => go(page) }, icon(page), t(page));
-  return h("nav", { "data-tauri-drag-region": true },
-    h("h1", { "data-tauri-drag-region": true }, "Usage Monitor"), NAV.map(link), h("span", { class: "space", "data-tauri-drag-region": true }),
-    report ? h("p", { class: "small dim" }, t("snapshot", { time: new Date(app.data.at).toLocaleString(app.lang === "zh" ? "zh-CN" : "en") })) : [
-      h("div", { class: "status small dim", tip: app.data.sync.url ? status.text : null }, h("i", { class: `dot ${app.error ? "bad" : status.dot}` }), h("span", { class: "cut" }, app.error || (app.data.sync.url ? status.text : t("updated", { time: ago(app.data.at) })))),
-      link("settings"),
+/** The choices of `fields`, each with only what the others leave to choose from. */
+function filters(page, fields) {
+  const { data } = app;
+  const used = Object.fromEntries(PAGE_FILTERS[page].filter((f) => ui.filters[f] != null).map((f) => [f, ui.filters[f]]));
+  const choose = (change) => { ui.filters = { ...ui.filters, ...change }; app.render(); };
+  return [
+    fields.map((f) => {
+      const options = filterOptions(data.rows, f, used, data.config.includeCache);
+      return pick(t(f), ui.filters[f] ?? "", [["", t(`all${f}`)], ...options.map((o) => [o.key, nameOf(f, o.key, o.name)])], (key) => choose({ [f]: key || undefined }), { set: ui.filters[f] != null });
+    }),
+    fields.some((f) => ui.filters[f] != null) && h("button", { class: "link", onclick: () => choose(Object.fromEntries(fields.map((f) => [f, undefined]))) }, t("clear")),
+  ];
+}
+
+/** What holds for every part, always in sight. */
+function toolbar() {
+  const settings = ui.page === "settings";
+  return h("div", { class: "toolbar", "data-tauri-drag-region": true },
+    settings ? h("h1", { "data-tauri-drag-region": true }, t("settings")) : [
+      segmented(t("period"), ui.period, PERIODS.map((p) => [p, t(p)]), (period) => { ui.period = period; app.render(); }),
+      app.data.devices.length > 1 && filters("overview", ["device"]),
+    ],
+    h("span", { class: "space", "data-tauri-drag-region": true }),
+    !settings && [
+      segmented(t("metric"), ui.metric, METRICS.map((m) => [m, t(m)]), (metric) => { ui.metric = metric; app.render(); }),
+      !report && iconButton("refresh", ui.busy.has("refresh") ? t("refreshing") : t("refresh"), app.refresh, { spinning: ui.busy.has("refresh") }),
     ]);
 }
 
-function toolbar() {
-  const filters = PAGE_FILTERS[ui.page];
-  if (!filters) return null;
-  const { data } = app;
-  const metrics = METRICS.filter((m) => ui.page !== "models" || m !== "active");
-  const used = Object.fromEntries(filters.filter((f) => ui.filters[f] != null).map((f) => [f, ui.filters[f]]));
-  const selects = filters.filter((f) => f !== "device" || data.devices.length > 1).map((f) => {
-    const options = filterOptions(data.rows, f, used, data.config.includeCache);
-    return pick(t(f), ui.filters[f] ?? "", [["", t(`all${f}`)], ...options.map((o) => [o.key, nameOf(f, o.key, o.name)])], (key) => {
-      ui.filters = { ...ui.filters, [f]: key || undefined };
-      app.render();
-    }, { set: ui.filters[f] != null });
-  });
-  return h("div", { class: "toolbar" },
-    segmented(t("period"), ui.period, PERIODS.map((p) => [p, t(p)]), (period) => { ui.period = period; app.render(); }),
-    selects, Object.keys(used).length > 0 && h("button", { class: "link", onclick: () => { for (const f of filters) delete ui.filters[f]; app.render(); } }, t("clear")),
-    h("span", { class: "space" }),
-    segmented(t("metric"), metrics.includes(ui.metric) ? ui.metric : "tokens", metrics.map((m) => [m, t(m)]), (metric) => { ui.metric = metric; app.render(); }));
+function part(page) {
+  const own = (PAGE_FILTERS[page] ?? []).filter((f) => f !== "device");
+  const body = () => {
+    if (page === "quota") return quotaPage();
+    if (!app.data.rows.length) return card({}, empty(t("noData"), t("noDataDesc")));
+    const view = viewOf(page);
+    return page !== "overview" && (view.empty || view.list?.length === 0) ? card({}, empty(t("noMatch"), t("noMatchDesc"))) : PARTS[page](view);
+  };
+  return h("section", { class: "part", "data-part": page, "aria-label": t(page) },
+    h("header", null, h("h1", null, t(page)), h("span", { class: "space" }), own.length > 0 && app.data.rows.length > 0 && filters(page, own)), body());
 }
 
-let derived = { of: null };
-/** What the page draws; hovering and scrolling don't work it out again. */
-function viewOf() {
-  const of = JSON.stringify([app.data.stamp, today(), ui.page, ui.period, ui.metric, ui.filters, ui.heatMode, ui.day, ui.agent, ui.project]);
-  if (derived.of !== of) derived = { of, view: derivePage(app.data, ui, today()) };
-  return derived.view;
+function sidebar() {
+  const status = report ? null : syncStatus();
+  const link = (page) => h("button", { "data-to": page, onclick: () => app.show(page) }, icon(page), t(page));
+  return [
+    h("h1", { "data-tauri-drag-region": true }, "Usage Monitor"),
+    h("div", { class: "links" }, h("i", { class: "here" }), partsNow().map(link)),
+    h("span", { class: "space", "data-tauri-drag-region": true }),
+    report ? h("p", { class: "small dim" }, t("snapshot", { time: new Date(app.data.at).toLocaleString(app.lang === "zh" ? "zh-CN" : "en") })) : [
+      h("div", { class: "status small dim", tip: app.data.sync.url ? status.text : null }, h("i", { class: `dot ${app.error ? "bad" : status.dot}` }), h("span", { class: "cut" }, app.error || (app.data.sync.url ? status.text : t("updated", { time: ago(app.data.at) })))),
+      link("settings"),
+    ],
+  ];
 }
 
-function body() {
-  if (ui.page === "quota") return quotaPage();
-  if (ui.page === "settings") return settingsPage();
-  const view = viewOf();
-  if (app.data.rows.length === 0) return [ui.page === "overview" && quotaCard(), card({}, empty(t("noData"), t("noDataDesc")))];
-  if (view.empty || view.list?.length === 0) return card({}, empty(t("noMatch"), t("noMatchDesc")));
-  return PAGES[ui.page](view);
+// ---- Going from part to part ----
+
+/** The bar at the left and the pages at the right. They stay while what is on them is drawn anew, so that nothing stops a scroll. */
+let frame = null;
+/** Where a click is on its way to, `{ page, there }`; the parts it passes are not where it is. */
+let goingTo = null;
+let scrolling = null;
+
+const partOf = (page) => frame.main.querySelector(`[data-part="${page}"]`);
+/** How far below the toolbar a part begins. */
+const below = (el) => el.getBoundingClientRect().top - frame.main.getBoundingClientRect().top - frame.main.firstElementChild.offsetHeight;
+
+/** The part being looked at: the last that has come up to the upper third, or the last of all at the end. */
+function partInView() {
+  const { main } = frame;
+  const all = [...main.querySelectorAll("[data-part]")];
+  if (main.scrollTop > 0 && main.scrollTop + main.clientHeight >= main.scrollHeight - 2) return all.at(-1).dataset.part;
+  return (all.findLast((el) => below(el) <= main.clientHeight / 3) ?? all[0]).dataset.part;
 }
+
+/** Marks a part at the left; the mark slides there. */
+function point(page) {
+  ui.page = page;
+  const links = [...frame.nav.querySelectorAll("[data-to]")];
+  for (const el of links) {
+    el.classList.toggle("on", el.dataset.to === page);
+    if (el.dataset.to === page) el.setAttribute("aria-current", "true");
+    else el.removeAttribute("aria-current");
+  }
+  const mark = frame.nav.querySelector(".here");
+  mark.hidden = page === "settings";
+  if (page !== "settings") mark.style.transform = `translateY(${links.findIndex((el) => el.dataset.to === page) * 34}px)`;
+}
+
+function settle() {
+  clearTimeout(scrolling);
+  scrolling = setTimeout(() => {
+    scrolling = null;
+    if (goingTo?.there) goingTo = null;
+    if (missed) app.render({ soft: true });
+  }, 140);
+}
+
+function onscroll() {
+  settle();
+  if (ui.page !== "settings") point(goingTo?.page ?? partInView());
+}
+
+/** Scrolls to a part in under half a second, however far it is, unless the person scrolls meanwhile. */
+function glide(page, calm) {
+  const { main } = frame;
+  const going = { page, there: false };
+  const from = main.scrollTop;
+  const end = () => (partOf(page).previousElementSibling ? Math.min(main.scrollTop + below(partOf(page)), main.scrollHeight - main.clientHeight) : 0);
+  const lasts = calm ? 0 : Math.min(460, 220 + Math.abs(end() - from) * 0.08);
+  const began = performance.now();
+  const step = (now) => {
+    if (goingTo !== going) return;
+    const gone = lasts ? Math.min(1, Math.max(0, now - began) / lasts) : 1;
+    const eased = gone < 0.5 ? 4 * gone ** 3 : 1 - (2 - 2 * gone) ** 3 / 2;
+    main.scrollTop = from + (end() - from) * eased;
+    settle();
+    if (gone < 1) requestAnimationFrame(step);
+    else going.there = true;
+  };
+  goingTo = going;
+  point(page);
+  step(began);
+}
+
+/** Goes to a part, or to the settings. */
+app.show = (page) => {
+  if (!frame) { ui.page = page; return; }
+  const turning = page === "settings" || ui.page === "settings";
+  if (turning) {
+    if (page === ui.page) return;
+    Object.assign(ui, { page, note: null });
+    app.render({ top: true });
+  }
+  if (page === "settings") return;
+  if (partOf(page)) glide(page, turning || matchMedia("(prefers-reduced-motion: reduce)").matches);
+};
+
+function drawDashboard({ top, enter }) {
+  if (!frame) {
+    frame = { nav: h("nav", { "data-tauri-drag-region": true }), main: h("main") };
+    frame.main.addEventListener("scroll", onscroll, { passive: true });
+    for (const by of ["wheel", "pointerdown"]) frame.main.addEventListener(by, () => { goingTo = null; }, { passive: true });
+    root.replaceChildren(frame.nav, frame.main);
+  }
+  const { nav, main } = frame;
+  // What is looked at stays where it is, whatever grows or shrinks above it.
+  const seen = !top && partOf(ui.page);
+  const at = seen ? below(seen) : 0;
+  const fill = (el, ...children) => el.replaceChildren(...children.flat(Infinity).filter(Boolean));
+  fill(nav, sidebar());
+  fill(main, toolbar(), h("div", { class: `page${enter ? " enter" : ""}` }, ui.page === "settings" ? settingsPage() : partsNow().map(part)));
+  point(ui.page);
+  const now = seen && partOf(ui.page);
+  if (top) main.scrollTop = 0;
+  else if (now && Math.abs(below(now) - at) > 1) main.scrollTop += below(now) - at;
+}
+
+// ---- Drawing ----
 
 const waiting = () => h("div", { class: "waiting" }, app.error ? empty(t("failed"), app.error, button(t("retry"), start)) : empty(t("loading"), ""));
 
 let missed = false;
 let pressed = false;
 let hideTip = () => {};
-/** Draws the window. `top` goes to its start; `soft` waits while something is being typed, picked or pressed. */
+const nameFor = (el) => el.getAttribute("aria-label") || el.textContent;
+/** All that can have the focus under the same name as `name`: one thing can stand in several parts. */
+const namesakes = (name) => [...root.querySelectorAll("button, select, input, textarea")].filter((el) => nameFor(el) === name);
+
+/** Draws the window. `top` goes to its start; `soft` waits while something is being typed, picked, pressed or scrolled. */
 app.render = ({ top = false, soft = false, enter = top } = {}) => {
   const active = document.activeElement;
-  if (soft && (pressed || (root.contains(active) && active.matches("input, select, textarea")))) {
+  if (soft && (pressed || scrolling || (root.contains(active) && active.matches("input, select, textarea")))) {
     missed = true;
     return;
   }
   missed = false;
   const kept = new Map([...root.querySelectorAll("[data-keep]")].map((el) => [el.dataset.keep, el.scrollLeft]));
-  const at = root.querySelector("main")?.scrollTop ?? 0;
-  const focused = root.contains(active) ? active.getAttribute("aria-label") || active.textContent : null;
+  const focused = root.contains(active) ? nameFor(active) : null;
+  const which = focused ? namesakes(focused).indexOf(active) : -1;
   const caret = active?.selectionStart;
-  if (!app.data) root.replaceChildren(waiting());
-  else if (isPanel) root.replaceChildren(...panelPage({ entering: enter }));
-  else {
-    root.replaceChildren(sidebar(), h("main", null,
-      h("header", { "data-tauri-drag-region": true }, h("h1", { "data-tauri-drag-region": true }, t(ui.page)), h("span", { class: "space", "data-tauri-drag-region": true }),
-        !report && ui.page !== "settings" && iconButton("refresh", ui.busy.has("refresh") ? t("refreshing") : t("refresh"), app.refresh, { spinning: ui.busy.has("refresh") })),
-      toolbar(), h("div", { class: `page${enter ? " enter" : ""}` }, [body()].flat(Infinity).filter(Boolean))));
-  }
+  if (!app.data) {
+    frame = null;
+    root.replaceChildren(waiting());
+  } else if (isPanel) {
+    const at = root.querySelector("main")?.scrollTop ?? 0;
+    root.replaceChildren(...panelPage({ entering: enter }));
+    root.querySelector("main").scrollTop = top ? 0 : at;
+  } else drawDashboard({ top, enter });
   if (isPanel && (app.data || app.error)) fitPanel(root);
   hideTip();
-  const main = root.querySelector("main");
-  if (main) main.scrollTop = top ? 0 : at;
   for (const el of root.querySelectorAll("[data-keep]")) el.scrollLeft = kept.get(el.dataset.keep) ?? 0;
-  if (focused && !top) {
-    const again = [...root.querySelectorAll("button, select, input, textarea")].find((el) => (el.getAttribute("aria-label") || el.textContent) === focused);
+  if (which >= 0 && !top) {
+    const again = namesakes(focused)[which] ?? namesakes(focused)[0];
     again?.focus({ preventScroll: true });
     if (caret != null && again?.type !== "email") try { again.setSelectionRange(caret, caret); } catch { /* not a text field */ }
   }
@@ -173,7 +295,7 @@ for (const over of ["pointerup", "pointercancel"]) addEventListener(over, () => 
 root.addEventListener("change", (event) => { if (event.target.matches("select")) event.target.blur(); });
 addEventListener("keydown", (event) => {
   if (event.key === "Escape" && isPanel) shellCall("hide_panel");
-  if ((event.metaKey || event.ctrlKey) && event.key === "," && !isPanel) go("settings");
+  if ((event.metaKey || event.ctrlKey) && event.key === "," && !isPanel && !report) app.show("settings");
 });
 
 // ---- Start ----
@@ -201,7 +323,7 @@ if (report) {
 } else {
   listen({
     ticked: (answer) => { heard(answer); if (!document.hidden && app.data) read(); },
-    page: (page) => { if (app.data) go(page); else ui.page = page; },
+    page: (page) => app.show(page),
   });
   Object.assign(app.shell, await shellCall("shell_info"));
   document.documentElement.dataset.platform = app.shell.platform;

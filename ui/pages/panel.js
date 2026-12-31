@@ -109,9 +109,9 @@ export function panelPage({ entering = false } = {}) {
     : sync.enabled && sync.lastMs && h("span", { class: "cut" }, t("synced", { time: ago(sync.lastMs) }));
   return [
     h("header", null,
+      iconButton("window", t("dashboard"), open("overview")),
       segmented(t("pages"), tab, [["quota", t("quota")], ["statistics", t("statistics")]], (next) => { ui.panelTab = next; app.render({ top: true }); }),
-      h("span", { class: "space" }),
-      iconButton("window", t("dashboard"), open("overview")), iconButton("gear", t("settings"), open("settings"))),
+      iconButton("gear", t("settings"), open("settings"))),
     h("main", null, h("div", { class: `${tab === "quota" ? "limits" : "statistics"}${entering ? " enter" : ""}` }, tab === "quota" ? quotas() : statistics())),
     h("footer", null,
       h("button", { class: `link${ui.busy.has("refresh") ? " spin" : ""}`, tip: t("refresh"), "aria-label": t("refresh"), onclick: app.refresh },

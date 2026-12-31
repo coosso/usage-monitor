@@ -43,7 +43,7 @@ function rankingTable({ models, series, metric }) {
       const name = nameOf("model", m.key);
       return h("tr", null,
         h("td", null, h("span", { class: "line" }, mark("model", m.key, m.provider),
-          h("button", { class: "cut name", tip: `${name}\n${m.name}`, "aria-label": t("open", { name }), onclick: () => { ui.filters = { ...ui.filters, model: m.key }; app.render({ top: true }); } }, name))),
+          h("button", { class: "cut name", tip: `${name}\n${m.name}`, "aria-label": t("open", { name }), onclick: () => { ui.filters = { ...ui.filters, model: m.key }; app.render(); app.show("models"); } }, name))),
         h("td", null, sparkline(series, m.key, { metric, field: "model" })),
         columns.map((c) => h("td", { class: c.strong ? "strong" : null, tip: c.tip?.(m, metric) || null }, c.text(m, metric))),
         h("td", null, h("span", { class: "marks" }, m.agents.slice(0, 3).map((id) => h("span", { tip: nameOf("agent", id) }, mark("agent", id))))));

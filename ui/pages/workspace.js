@@ -11,19 +11,21 @@ const PARTS = 5;
 const SESSIONS = 8;
 
 export function openAgent(agent) {
-  Object.assign(app.ui, { page: "agents", agent, sessionsOf: null, filters: { ...app.ui.filters, project: undefined } });
-  app.render({ top: true });
+  Object.assign(app.ui, { agent, sessionsOf: { ...app.ui.sessionsOf, project: null }, filters: { ...app.ui.filters, project: undefined } });
+  app.render();
+  app.show("agents");
 }
 export function openProject(project) {
-  Object.assign(app.ui, { page: "projects", project, sessionsOf: null, filters: { ...app.ui.filters, agent: undefined } });
-  app.render({ top: true });
+  Object.assign(app.ui, { project, sessionsOf: { ...app.ui.sessionsOf, agent: null }, filters: { ...app.ui.filters, agent: undefined } });
+  app.render();
+  app.show("projects");
 }
 
 const hitOf = (entry) => { const all = entry.input + entry.cacheRead; return all > 0 ? percent(entry.cacheRead / all) : "—"; };
 
-/** The parts of the chosen one along another field, with bars. */
-function parts(title, field, entries, metric, onpick) {
-  const key = `${app.ui.page}-${field}`;
+/** The parts of the chosen one, `of` agents or projects, along another field, with bars. */
+function parts(of, title, field, entries, metric, onpick) {
+  const key = `${of}-${field}`;
   const top = entries[0]?.value || 1;
   return h("div", null, h("h3", null, title),
     h("div", { class: "rows" }, shownOf(key, entries, PARTS).map((e) => {
@@ -37,16 +39,16 @@ function parts(title, field, entries, metric, onpick) {
     entries.length > PARTS && more(key, entries.length));
 }
 
-/** The newest sessions: `field` is the one the page is not about. */
+/** The newest sessions of an agent by `field` project, or the other way round. */
 function sessions(detail, field, onpick) {
   const { ui } = app;
   const idOf = (s) => (field === "project" ? s.projectKey : s.agent);
   const nameIn = (s) => nameOf(field, idOf(s) ?? "unknown", s.projectName);
   const seen = new Map(detail.sessionList.filter(idOf).map((s) => [idOf(s), nameIn(s)]));
-  const only = seen.has(ui.sessionsOf) ? ui.sessionsOf : null;
+  const only = seen.has(ui.sessionsOf[field]) ? ui.sessionsOf[field] : null;
   const list = detail.sessionList.filter((s) => only == null || idOf(s) === only);
-  const key = `${ui.page}-sessions`;
-  const pill = (id, name) => h("button", { class: `pill${id === only ? " on" : ""}`, "aria-pressed": String(id === only), onclick: () => { ui.sessionsOf = id; app.render(); } }, name);
+  const key = `sessions-${field}`;
+  const pill = (id, name) => h("button", { class: `pill${id === only ? " on" : ""}`, "aria-pressed": String(id === only), onclick: () => { ui.sessionsOf[field] = id; app.render(); } }, name);
   const devices = new Set(detail.sessionList.map((s) => s.machine)).size > 1;
   return h("div", null,
     h("div", { class: "line wrap" }, h("h3", null, t("recentSessions")), h("span", { class: "small dim" }, formatInt(detail.sessionCount)), h("span", { class: "space" }),
@@ -83,7 +85,7 @@ const devicesTag = (machines) => machines.length > 1 && h("div", { class: "keys"
 
 export function agentsPage({ list, detail, series, total, metric }) {
   const { ui } = app;
-  const pick = (agent) => { Object.assign(ui, { agent, sessionsOf: null }); app.render(); };
+  const pick = (agent) => { ui.agent = agent; ui.sessionsOf.project = null; app.render(); };
   return [
     card({ title: t("agentTrend"), sub: amount(total, metric) }, stackedAreas(series, { metric, field: "agent" }),
       // The chart's legend, and the choice of whom the rest is about.
@@ -94,7 +96,7 @@ export function agentsPage({ list, detail, series, total, metric }) {
       name: nameOf("agent", detail.id), side: devicesTag(detail.machines),
       sub: [count(detail.projectCount, "projectsOf", "projectOne"), count(detail.modelCount, "modelsOf", "modelOne"), detail.lastMs && t("lastActive", { time: ago(detail.lastMs) })].filter(Boolean).join(" · "),
       sections: [
-        parts(t("topProjects"), "project", detail.projects, metric, openProject), parts(t("modelsUsed"), "model", detail.models, metric),
+        parts("agent", t("topProjects"), "project", detail.projects, metric, openProject), parts("agent", t("modelsUsed"), "model", detail.models, metric),
         h("div", { class: "wide" }, sessions(detail, "project", openProject)),
       ],
     }, metric),
@@ -103,7 +105,7 @@ export function agentsPage({ list, detail, series, total, metric }) {
 
 export function projectsPage({ list, detail, series, total, metric, unknownTokens }) {
   const { ui } = app;
-  const pick = (project) => { Object.assign(ui, { project, sessionsOf: null }); app.render(); };
+  const pick = (project) => { ui.project = project; ui.sessionsOf.agent = null; app.render(); };
   const chosenAt = list.findIndex((p) => p.key === detail.key);
   const shown = shownOf("projects", list, Math.max(LISTED, chosenAt < 20 ? chosenAt + 1 : 0));
   return [
@@ -118,7 +120,7 @@ export function projectsPage({ list, detail, series, total, metric, unknownToken
       name: nameOf("project", detail.key, detail.name), side: devicesTag(detail.machines),
       sub: h("span", { tip: detail.paths.join("\n") }, detail.paths[0], detail.paths.length > 1 && ` · ${t("mergedPaths", { n: detail.paths.length })}`),
       sections: [
-        parts(t("agentsUsed"), "agent", detail.agents, metric, openAgent), parts(t("modelsUsed"), "model", detail.models, metric),
+        parts("project", t("agentsUsed"), "agent", detail.agents, metric, openAgent), parts("project", t("modelsUsed"), "model", detail.models, metric),
         h("div", { class: "wide" }, sessions(detail, "agent", openAgent)),
       ],
     }, metric),

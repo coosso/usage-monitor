@@ -1,9 +1,8 @@
 import { formatCost, formatInt } from "../../engine/stats/analytics.js";
 import { amount, app, colourOf, compact, count, dayName, duration, figure, nameOf, percent, t, today } from "../app.js";
-import { composition, distribution, figures, heatmap, legend, mark, shares, stackedBars } from "../charts.js";
-import { card, h, segmented } from "../dom.js";
+import { composition, figures, heatmap, mark, shares } from "../charts.js";
+import { card, empty, h, segmented } from "../dom.js";
 import { HEAT_MODES } from "../model.js";
-import { quotaCard } from "./quota.js";
 
 const daysOf = (n) => count(n, "days", "dayOne");
 
@@ -14,12 +13,12 @@ export function changeOf(change) {
   return change.label;
 }
 
-/** The period in figures, over time, and in its parts. */
-function usage({ summary: s, change, metric, series, seriesField, groups }) {
+/** The period in figures, and in its parts. */
+function usage({ summary: s, change, metric, devices: groups }) {
   const { ui } = app;
   const moved = changeOf(change);
   const note = (id, usual) => (id === metric && moved ? t("vsBefore", { change: moved }) : usual);
-  const devices = groups.device.filter((g) => g.value > 0);
+  const devices = groups.filter((g) => g.value > 0);
   const choose = (device) => { ui.filters = { ...ui.filters, device: ui.filters.device === device ? undefined : device }; app.render(); };
   return card({},
     figures([
@@ -29,7 +28,6 @@ function usage({ summary: s, change, metric, series, seriesField, groups }) {
       { label: t("active"), value: duration(s.activeMs), note: note("active", s.longestMs > 0 && t("longestTask", { time: duration(s.longestMs) })), tip: t("activeTip") },
       { label: t("cacheHit"), value: s.cacheHit == null ? "—" : percent(s.cacheHit), note: `${compact(s.cacheRead)} ${t("tokenUnit")}` },
     ]),
-    series.total > 0 && [stackedBars(series, { metric, field: seriesField, height: 170 }), legend(seriesField, series.items)],
     h("div", { class: "pair" },
       h("div", null, h("h3", null, t("composition")), composition(s)),
       devices.length > 1 && h("div", null, h("h3", null, t("byDevice")), shares(devices.map((g) => ({
@@ -53,20 +51,4 @@ function activity({ heatmap: year, day: { day, summary, agent, model }, streak, 
       summary.requests > 0 && composition(summary)));
 }
 
-export function overviewPage(view) {
-  const { ui } = app;
-  const { metric, groups } = view;
-  const go = (page, change) => { Object.assign(ui, { page, ...change }); app.render({ top: true }); };
-  const parts = (title, field, onpick, page) => distribution({
-    title, sub: formatInt(groups[field].length), field, groups: groups[field], metric, onpick, onall: () => go(page),
-  });
-  return [
-    quotaCard(),
-    usage(view),
-    h("div", { class: "grid thirds" },
-      parts(t("models"), "model", (model) => go("models", { filters: { ...ui.filters, model } }), "models"),
-      parts(t("agents"), "agent", (agent) => go("agents", { agent }), "agents"),
-      parts(t("projects"), "project", (project) => go("projects", { project }), "projects")),
-    activity(view),
-  ];
-}
+export const overviewPage = (view) => [view.empty ? card({}, empty(t("noMatch"), t("noMatchDesc"))) : usage(view), activity(view)];

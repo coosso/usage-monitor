@@ -192,23 +192,6 @@ export function barRow({ lead, name, share, value, width, colour, onclick, label
     h("span", { class: "track" }, width > 0 && h("i", { style: { width: `${width * 100}%`, background: colour } })));
 }
 
-/** Groups in one card: the bar they make together, then the largest of them. */
-export function distribution({ title, sub, field, groups, metric, limit = 5, onpick, onall }) {
-  const shown = groups.filter((g) => g.value > 0).slice(0, limit);
-  const rest = groups.slice(limit).reduce((sum, g) => sum + g.value, 0);
-  const parts = shown.map((g) => ({ name: nameOf(field, g.key, g.name), value: g.value, colour: colourOf(field, g.key), onclick: () => onpick(g.key) }));
-  if (rest > 0) parts.push({ name: t("other"), value: rest, colour: "var(--rest)" });
-  return h("section", { class: "card" },
-    h("header", null, h("div", { class: "heads" }, h("h2", null, title), h("span", { class: "small dim" }, sub)),
-      onall && h("button", { class: "link", onclick: onall, "aria-label": `${t("viewAll")}: ${title}` }, t("viewAll"), icon("next"))),
-    ribbon(parts, { format: (value) => figure(value, metric) }),
-    h("div", { class: "list" }, shown.map((g) => {
-      const name = nameOf(field, g.key, g.name);
-      return h("button", { onclick: () => onpick(g.key), "aria-label": t("open", { name }) },
-        mark(field, g.key, g.provider), h("span", { class: "cut name", tip: name }, name), h("b", null, figure(g.value, metric)), h("span", { class: "share dim" }, percent(g.share)));
-    })));
-}
-
 /** Figures in a strip: `{ label, value, note, tip }`. */
 export const figures = (items) => h("div", { class: "figures" }, items.filter(Boolean).map(({ label, value, note, tip }) =>
   h("div", { tip }, h("span", { class: "small dim cut" }, label), h("b", null, value), note && h("span", { class: "small dim cut" }, note))));
